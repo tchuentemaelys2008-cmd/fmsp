@@ -44,3 +44,14 @@ cd frontend && cp .env.example .env.local && npm i && npm run dev
 - **Compte à rebours** : s'affiche dès qu'une date est définie dans Admin → Réglages → « Fin des votes » (accueil, fiche candidat, aperçu admin).
 - **Admin** : barre latérale sur ordinateur, menu tiroir et listes en cartes sur mobile.
 - Variable optionnelle côté frontend : `NEXT_PUBLIC_SITE_URL` (domaine personnalisé pour les liens de partage ; détecté automatiquement sur Vercel).
+
+## 6. Mise à jour v3 (thème rouge/noir/or, pourcentages, packs, likes par appareil)
+- **Thème** : palette rouge / noir / or, avec interrupteur clair/sombre (header du site et admin), mémorisé sur l'appareil.
+- **Votes masqués au public** : les visiteurs ne voient que des **pourcentages** (par catégorie) ; le nombre de votes n'est renvoyé par l'API qu'à l'admin.
+  Réglages → « Afficher les pourcentages et le classement au public » pour les masquer complètement.
+- **Packs de votes** (calculés par le serveur, `backend/src/packs.js`) : 100 F = 1, 500 F = 6, 1 000 F = 12, 2 000 F = 24, 5 000 F = 55, 10 000 F = 110, 20 000 F = 220, 50 000 F = 550…
+  Un montant libre (multiple de 100 F) est décomposé en packs.
+- **Likes** : désormais reconnus par **appareil** (identifiant anonyme) **et** par IP — changer d'IP (4G / Wi-Fi) ne permet plus de re-liker.
+- **Ordre d'affichage** : les candidats suivent le **N°** défini dans l'admin (le classement reste trié par résultats).
+- **Logo** : emblème « Parrainage Académique » (header, admin, partage SEO `public/og.jpg`) ; logo de l'école dans le footer.
+- **Admin** : bouton « Réinitialiser tous les votes » (Candidats) et « Supprimer » une transaction (Paiements), avec confirmation.

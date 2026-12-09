@@ -40,7 +40,7 @@ export default function LikeButton({ id, likes = 0, liked = false, big = false, 
       onClick={toggle}
       aria-pressed={st.liked}
       aria-label={st.liked ? 'Retirer mon like' : "J'aime"}
-      className={`like-btn heart-btn inline-flex items-center gap-2 rounded-full bg-white shadow-sm transition active:scale-95 ${big ? 'h-12 px-5 text-base' : 'h-10 px-3 text-sm'} ${st.liked ? 'is-liked text-[#D6245B]' : 'text-ink hover:text-[#D6245B]'} ${className}`}
+      className={`like-btn heart-btn inline-flex items-center gap-2 rounded-full bg-surface shadow-sm transition active:scale-95 ${big ? 'h-12 px-5 text-base' : 'h-10 px-3 text-sm'} ${st.liked ? 'is-liked text-[#D6245B]' : 'text-ink hover:text-[#D6245B]'} ${className}`}
     >
       <svg key={pop} viewBox="0 0 24 24" strokeWidth="1.8" stroke="currentColor" fill={st.liked ? 'currentColor' : 'none'} className={`${big ? 'h-6 w-6' : 'h-5 w-5'} ${pop ? 'like-pop' : ''}`} aria-hidden="true">
         <path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z" strokeLinejoin="round" />

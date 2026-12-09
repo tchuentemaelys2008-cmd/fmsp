@@ -1,7 +1,7 @@
 'use client';
 import { useEffect, useState } from 'react';
 
-const COLORS = ['#C8A93A', '#1E4D2B', '#F3DF8A', '#D9E4DE', '#111111', '#ffffff'];
+const COLORS = ['#C8A93A', '#9E1220', '#F3DF8A', '#D6303E', '#111111', '#ffffff'];
 
 /** Pluie de confettis (se retire toute seule après quelques secondes). */
 export default function Confetti({ count = 70 }) {

@@ -64,6 +64,10 @@ CREATE TABLE IF NOT EXISTS candidate_likes (
   PRIMARY KEY (candidate_id, ip_hash)
 );
 
+-- Un like est aussi rattache a l'appareil (identifiant anonyme), pour rester reconnu meme si l'IP change (4G, Wi-Fi...).
+ALTER TABLE candidate_likes ADD COLUMN IF NOT EXISTS device_hash TEXT;
+CREATE UNIQUE INDEX IF NOT EXISTS uq_likes_device ON candidate_likes(candidate_id, device_hash) WHERE device_hash IS NOT NULL;
+
 CREATE INDEX IF NOT EXISTS idx_payments_status ON payments(status);
 CREATE INDEX IF NOT EXISTS idx_payments_provider_ref ON payments(provider_ref);
 CREATE INDEX IF NOT EXISTS idx_candidates_cat ON candidates(category, votes DESC);

@@ -44,7 +44,7 @@ export default function Home() {
     <>
       <section ref={heroRef} onMouseMove={onHeroMove} className="hero-bg hero-live relative overflow-hidden text-white">
         <div aria-hidden="true" className="orb orb-a -right-16 top-10 h-72 w-72 bg-gold/30" />
-        <div aria-hidden="true" className="orb orb-b -left-24 bottom-0 h-80 w-80 bg-emerald-300/15" />
+        <div aria-hidden="true" className="orb orb-b -left-24 bottom-0 h-80 w-80 bg-red-600/30" />
         <div className="relative z-10 mx-auto max-w-6xl px-5 py-20 md:py-28">
           <p className="anim-fade-up text-xs uppercase tracking-[0.35em] text-gold">Parrainage</p>
           <h1 className="mt-5 text-6xl leading-[1.02] md:text-8xl">
@@ -57,8 +57,8 @@ export default function Home() {
             Faculté de Médecine et des Sciences Pharmaceutiques de l'Université de Douala. Choisissez et soutenez vos favoris en votant en quelques secondes.
           </p>
           <div className="anim-fade-up mt-10 flex flex-wrap gap-4" style={{ animationDelay: '1s' }}>
-            <a href="#candidats" className="btn border-white bg-white text-ink hover:border-gold hover:bg-gold">Voter maintenant</a>
-            <Link href="/classement" className="btn border-white text-white hover:bg-white hover:text-ink">Classement</Link>
+            <a href="#candidats" className="btn border-white bg-white text-[#111] hover:border-gold hover:bg-gold">Voter maintenant</a>
+            <Link href="/classement" className="btn border-white text-white hover:bg-white hover:text-[#111]">Classement</Link>
           </div>
           <div aria-hidden="true" className="marquee anim-fade-in -mx-5 mt-14 border-y border-white/15 py-3 text-xs uppercase tracking-[0.35em] text-white/60" style={{ animationDelay: '1.3s' }}>
             <div className="marquee-track">
@@ -80,7 +80,7 @@ export default function Home() {
             {cfg.votingOpen ? (
               <>
                 <p>
-                  <span className="live-dot" aria-hidden="true" /><strong className="font-medium">Votes ouverts</strong> · 1 vote = {fcfa(cfg.votePrice)}
+                  <span className="live-dot" aria-hidden="true" /><strong className="font-medium">Votes ouverts</strong> · packs dès {fcfa(cfg.votePrice)}
                   {cfg.deadline && <span className="mt-1 block text-xs uppercase tracking-[0.18em] text-ink/55">Fin des votes dans</span>}
                 </p>
                 {cfg.deadline && <CountdownBoxes to={cfg.deadline} onEnd={() => setCfg((o) => ({ ...o, votingOpen: false }))} />}

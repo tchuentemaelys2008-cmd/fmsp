@@ -2,10 +2,23 @@
 import { useEffect, useState } from 'react';
 import { api, img, fcfa } from '@/lib/api';
 
-const PRESETS = [1, 5, 10, 20, 50, 100];
+const PRESET_AMOUNTS = [100, 500, 1000, 2000, 5000, 10000];
+const MAX_AMOUNT = 1_000_000;
+
+// Même règle que le serveur (qui recalcule toujours lui-même) : on décompose le montant en packs.
+const votesFor = (amount, packs) => {
+  let left = amount;
+  let v = 0;
+  for (const p of [...packs].sort((a, b) => b.amount - a.amount)) {
+    const k = Math.floor(left / p.amount);
+    if (k > 0) { v += k * p.votes; left -= k * p.amount; }
+  }
+  return v;
+};
 
 export default function VoteSheet({ c, cfg, onClose }) {
-  const [votes, setVotes] = useState(5);
+  const [packAmount, setPackAmount] = useState(1000);
+  const [custom, setCustom] = useState('');
   const [provider, setProvider] = useState('');
   const [f, setF] = useState({ name: '', email: '', phone: '' });
   const [busy, setBusy] = useState(false);
@@ -13,7 +26,11 @@ export default function VoteSheet({ c, cfg, onClose }) {
   const [copied, setCopied] = useState(false);
   const [closing, setClosing] = useState(false);
 
-  const amount = votes * cfg.votePrice;
+  const step = cfg.packStep || 100;
+  const packs = cfg.packs || [{ amount: 100, votes: 1 }];
+  const amount = custom !== '' ? parseInt(custom, 10) || 0 : packAmount;
+  const valid = amount >= step && amount % step === 0 && amount <= MAX_AMOUNT;
+  const votes = valid ? votesFor(amount, packs) : 0;
   const usable = cfg.providers.filter((p) => amount >= p.min);
 
   useEffect(() => {
@@ -37,15 +54,13 @@ export default function VoteSheet({ c, cfg, onClose }) {
     return () => window.removeEventListener('keydown', onKey);
   }); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const setVotesSafe = (v) => setVotes(Math.max(1, Math.min(10000, parseInt(v, 10) || 1)));
-
   async function submit(e) {
     e.preventDefault();
     setErr('');
     setBusy(true);
     try {
       try { localStorage.setItem('fmsp_voter', JSON.stringify(f)); } catch {}
-      const r = await api('/api/payments', { method: 'POST', body: { candidateId: c.id, votes, provider, ...f } });
+      const r = await api('/api/payments', { method: 'POST', body: { candidateId: c.id, amount, provider, ...f } });
       window.location.href = r.url;
     } catch (e2) {
       setErr(e2.message);
@@ -65,8 +80,8 @@ export default function VoteSheet({ c, cfg, onClose }) {
   return (
     <div className="fixed inset-0 z-50">
       <div className={`backdrop-anim absolute inset-0 bg-black/55 backdrop-blur-[2px] ${closing ? 'is-closing' : ''}`} onClick={close} />
-      <div className={`sheet-panel ${closing ? 'is-closing' : ''} absolute inset-x-0 bottom-0 max-h-[92vh] overflow-y-auto rounded-t-3xl bg-white md:inset-x-auto md:bottom-auto md:left-1/2 md:top-1/2 md:w-[560px] md:-translate-x-1/2 md:-translate-y-1/2 md:rounded-none`}>
-        <button onClick={close} aria-label="Fermer" className="absolute right-4 top-4 z-10 grid h-10 w-10 place-items-center rounded-full bg-white text-xl shadow transition duration-300 hover:rotate-90 hover:bg-ink hover:text-white">×</button>
+      <div className={`sheet-panel ${closing ? 'is-closing' : ''} absolute inset-x-0 bottom-0 max-h-[92vh] overflow-y-auto rounded-t-3xl bg-surface md:inset-x-auto md:bottom-auto md:left-1/2 md:top-1/2 md:w-[560px] md:-translate-x-1/2 md:-translate-y-1/2 md:rounded-none`}>
+        <button onClick={close} aria-label="Fermer" className="absolute right-4 top-4 z-10 grid h-10 w-10 place-items-center rounded-full bg-surface text-xl shadow transition duration-300 hover:rotate-90 hover:bg-ink hover:text-on-ink">×</button>
 
         <div className="anim-fade-up flex gap-5 p-5 pr-16" style={{ animationDelay: '.12s' }}>
           <div className="anim-pop h-32 w-24 shrink-0 overflow-hidden bg-cream" style={{ animationDelay: '.18s' }}>
@@ -86,13 +101,27 @@ export default function VoteSheet({ c, cfg, onClose }) {
         ) : (
           <form onSubmit={submit} className="space-y-6 p-5">
             <div className="anim-fade-up" style={{ animationDelay: '.3s' }}>
-              <span className="label">Nombre de votes</span>
-              <div className="grid grid-cols-3 gap-2">
-                {PRESETS.map((n) => (
-                  <button type="button" key={n} onClick={() => setVotes(n)} className={`border px-2 py-3 text-sm transition duration-200 hover:-translate-y-0.5 hover:border-ink active:scale-95 ${votes === n ? 'scale-[1.04] border-ink bg-ink text-white shadow-lg' : 'border-ink/30'}`}>{n}</button>
-                ))}
+              <span className="label">Choisissez votre pack</span>
+              <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+                {PRESET_AMOUNTS.map((a) => {
+                  const v = votesFor(a, packs);
+                  const bonus = v - a / step;
+                  const on = custom === '' && packAmount === a;
+                  return (
+                    <button type="button" key={a} onClick={() => { setPackAmount(a); setCustom(''); }}
+                      className={`relative border px-2 py-3 text-center transition duration-200 hover:-translate-y-0.5 hover:border-ink active:scale-95 ${on ? 'scale-[1.03] border-ink bg-ink text-on-ink shadow-lg' : 'border-ink/30'}`}>
+                      <span className="block font-serif text-2xl leading-none">{v}</span>
+                      <span className="mt-1 block text-[10px] uppercase tracking-[0.18em] opacity-70">{v > 1 ? 'votes' : 'vote'}</span>
+                      <span className="mt-2 block text-xs font-medium">{fcfa(a)}</span>
+                      {bonus > 0 && <span className="absolute -right-1.5 -top-2 rounded-full bg-gold px-2 py-0.5 text-[10px] font-medium text-[#111]">+{bonus} offerts</span>}
+                    </button>
+                  );
+                })}
               </div>
-              <input type="number" min="1" max="10000" value={votes} onChange={(e) => setVotesSafe(e.target.value)} className="input mt-3" aria-label="Nombre de votes personnalisé" />
+              <label className="label mt-4" htmlFor="custom-amount">Ou un autre montant (FCFA)</label>
+              <input id="custom-amount" type="number" inputMode="numeric" min={step} step={step} max={MAX_AMOUNT} value={custom} onChange={(e) => setCustom(e.target.value)} placeholder={`Multiple de ${step}, ex. 3 000`} className="input" />
+              {custom !== '' && !valid && <p className="mt-2 text-xs text-red-700">Entrez un montant multiple de {step} FCFA (jusqu'à {fcfa(MAX_AMOUNT)}).</p>}
+              {valid && <p className="mt-3 text-center text-sm">Vous offrez <strong className="font-medium text-fmsp">{votes} vote{votes > 1 ? 's' : ''}</strong> à {c.name.split(' ')[0]} pour {fcfa(amount)}</p>}
             </div>
 
             <div className="anim-fade-up" style={{ animationDelay: '.38s' }}>
@@ -104,7 +133,7 @@ export default function VoteSheet({ c, cfg, onClose }) {
                   return (
                     <label key={p.id} className={`flex cursor-pointer items-center justify-between border p-4 text-sm transition duration-200 ${provider === p.id ? 'border-ink bg-cream' : 'border-ink/25 hover:border-ink/60'} ${ok ? '' : 'cursor-not-allowed opacity-40'}`}>
                       <span className="flex items-center gap-3">
-                        <input type="radio" name="provider" disabled={!ok} checked={provider === p.id} onChange={() => setProvider(p.id)} className="accent-[#1E4D2B]" />
+                        <input type="radio" name="provider" disabled={!ok} checked={provider === p.id} onChange={() => setProvider(p.id)} className="accent-[#9E1220]" />
                         {p.label}
                       </span>
                       {!ok && <span className="text-xs">min. {fcfa(p.min)}</span>}
@@ -121,10 +150,10 @@ export default function VoteSheet({ c, cfg, onClose }) {
             </div>
 
             {err && <p key={err} className="anim-shake bg-red-50 p-3 text-sm text-red-800">{err}</p>}
-            <button className="btn btn-solid w-full" disabled={busy || !provider}>
-              {busy ? 'Redirection…' : <span key={amount} className="anim-pop inline-block">Voter · {fcfa(amount)}</span>}
+            <button className="btn btn-solid w-full" disabled={busy || !provider || !valid}>
+              {busy ? 'Redirection…' : <span key={amount} className="anim-pop inline-block">Voter · {valid ? fcfa(amount) : '—'}</span>}
             </button>
-            <p className="text-center text-xs text-ink/55">1 vote = {fcfa(cfg.votePrice)} · Les votes sont crédités après confirmation du paiement.</p>
+            <p className="text-center text-xs text-ink/55">Packs dès {fcfa(cfg.votePrice)} · Les votes sont crédités après confirmation du paiement.</p>
           </form>
         )}
       </div>

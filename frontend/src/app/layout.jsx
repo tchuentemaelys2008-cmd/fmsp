@@ -15,16 +15,22 @@ export const metadata = {
   metadataBase: new URL(SITE_URL),
   title: 'Parrainage Miss/Master FMSP 2026-2027',
   description: DESCRIPTION,
-  icons: { icon: '/logo.jpg' },
-  authors: [{ name: 'Chris Xhris Dior', url: 'https://xhrisfolio.vercel.app' }],
-  openGraph: { type: 'website', locale: 'fr_FR', siteName: SITE_NAME, title: SITE_NAME, description: DESCRIPTION, images: [{ url: '/logo.jpg' }] },
-  twitter: { card: 'summary_large_image', title: SITE_NAME, description: DESCRIPTION, images: ['/logo.jpg'] },
+  icons: { icon: '/logo-pa.jpg', apple: '/logo-pa.jpg' },
+  authors: [{ name: 'Xhris Dior', url: 'https://xhrisfolio.vercel.app' }],
+  openGraph: { type: 'website', locale: 'fr_FR', siteName: SITE_NAME, title: SITE_NAME, description: DESCRIPTION, images: [{ url: '/og.jpg', width: 1200, height: 630, alt: 'Parrainage Académique FMSP 2026-2027' }] },
+  twitter: { card: 'summary_large_image', title: SITE_NAME, description: DESCRIPTION, images: ['/og.jpg'] },
 };
-export const viewport = { themeColor: '#1E4D2B', width: 'device-width', initialScale: 1 };
+export const viewport = { themeColor: '#0B0B0C', width: 'device-width', initialScale: 1 };
+
+// Applique le thème enregistré (ou celui du système) avant l'affichage, pour éviter tout flash.
+const THEME_SCRIPT = "try{var t=localStorage.getItem('fmsp_theme');if(!t&&window.matchMedia('(prefers-color-scheme: dark)').matches)t='dark';if(t==='dark')document.documentElement.classList.add('dark')}catch(e){}";
 
 export default function RootLayout({ children }) {
   return (
-    <html lang="fr">
+    <html lang="fr" suppressHydrationWarning>
+      <head>
+        <script dangerouslySetInnerHTML={{ __html: THEME_SCRIPT }} />
+      </head>
       <body>
         <ScrollProgress />
         <SiteChrome><Header /></SiteChrome>

@@ -2,6 +2,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { api, API, img, fcfa } from '@/lib/api';
 import CountdownBoxes from '@/components/CountdownBoxes';
+import ThemeToggle from '@/components/ThemeToggle';
 
 const KEY = 'fmsp_admin_token';
 const nf = (n) => new Intl.NumberFormat('fr-FR').format(Number(n) || 0).replace(/[\u202f\u00a0]/g, ' ');
@@ -25,6 +26,97 @@ export default function AdminPage() {
   );
 }
 
+/* ------------------------------ Fenêtres ---------------------------- */
+function Modal({ title, onClose, children }) {
+  useEffect(() => {
+    const onKey = (e) => { if (e.key === 'Escape') onClose(); };
+    document.body.style.overflow = 'hidden';
+    window.addEventListener('keydown', onKey);
+    return () => { document.body.style.overflow = ''; window.removeEventListener('keydown', onKey); };
+  }, [onClose]);
+  return (
+    <div className="fixed inset-0 z-[70] grid place-items-center p-4">
+      <div className="backdrop-anim absolute inset-0 bg-black/60" onClick={onClose} />
+      <div role="dialog" aria-modal="true" aria-label={title} className="anim-pop relative max-h-[90vh] w-full max-w-md overflow-y-auto bg-surface p-6 shadow-2xl">
+        <h3 className="mb-4 text-2xl">{title}</h3>
+        {children}
+      </div>
+    </div>
+  );
+}
+
+const DANGER = 'btn !border-red-700 !bg-red-700 !text-white hover:!bg-red-800';
+
+/** Remet les votes de tous les candidats à zéro (confirmation obligatoire). */
+function ResetVotes({ call, onClose, onDone }) {
+  const [clearPayments, setClearPayments] = useState(false);
+  const [clearLikes, setClearLikes] = useState(false);
+  const [text, setText] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState('');
+  const ok = text.trim().toUpperCase() === 'REINITIALISER';
+
+  async function run() {
+    setBusy(true); setErr('');
+    try {
+      const r = await call('/api/admin/reset-votes', { method: 'POST', body: { confirm: 'REINITIALISER', clearPayments, clearLikes } });
+      onDone(r);
+    } catch (x) { setErr(x.message); setBusy(false); }
+  }
+  return (
+    <Modal title="Réinitialiser tous les votes" onClose={onClose}>
+      <p className="text-sm leading-relaxed text-ink/75">Les votes de <strong>tous les candidats</strong> repassent à <strong>0</strong>. Cette action est <strong className="text-red-700">irréversible</strong>.</p>
+      <div className="mt-4 space-y-3 text-sm">
+        <label className="flex items-start gap-3"><input type="checkbox" className="mt-1 accent-[#9E1220]" checked={clearPayments} onChange={(e) => setClearPayments(e.target.checked)} />
+          <span>Supprimer aussi l'historique des paiements <span className="block text-xs text-ink/55">Sinon les statistiques de revenus gardent les anciens paiements. Les paiements en attente sont toujours conservés.</span></span></label>
+        <label className="flex items-start gap-3"><input type="checkbox" className="mt-1 accent-[#9E1220]" checked={clearLikes} onChange={(e) => setClearLikes(e.target.checked)} />
+          <span>Remettre aussi les likes à zéro</span></label>
+      </div>
+      <label className="label mt-5" htmlFor="reset-confirm">Tapez REINITIALISER pour confirmer</label>
+      <input id="reset-confirm" className="input" value={text} onChange={(e) => setText(e.target.value)} autoComplete="off" placeholder="REINITIALISER" />
+      {err && <p className="mt-3 bg-red-50 p-3 text-sm text-red-800">{err}</p>}
+      <div className="mt-6 flex gap-3">
+        <button className="btn btn-line flex-1 !px-4" onClick={onClose}>Annuler</button>
+        <button className={`${DANGER} flex-1 !px-4`} disabled={!ok || busy} onClick={run}>{busy ? '…' : 'Tout remettre à 0'}</button>
+      </div>
+    </Modal>
+  );
+}
+
+/** Supprime une transaction (et, au choix, retire les votes qu'elle avait crédités). */
+function DeletePayment({ p, call, onClose, onDone }) {
+  const credited = p.status === 'SUCCESS';
+  const [revert, setRevert] = useState(credited);
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState('');
+
+  async function run() {
+    setBusy(true); setErr('');
+    try { await call(`/api/admin/payments/${p.id}${revert ? '?revert=1' : ''}`, { method: 'DELETE' }); onDone(); }
+    catch (x) { setErr(x.message); setBusy(false); }
+  }
+  return (
+    <Modal title="Supprimer cette transaction ?" onClose={onClose}>
+      <div className="space-y-1 bg-cream p-4 text-sm">
+        <p className="font-mono text-xs">{p.reference}</p>
+        <p>{p.candidate || '—'} · {p.votes} vote(s) · {fcfa(p.amount)}</p>
+        <p className="text-xs uppercase tracking-[0.12em] text-ink/55">{p.provider} · {p.status}</p>
+      </div>
+      {credited && (
+        <label className="mt-4 flex items-start gap-3 text-sm"><input type="checkbox" className="mt-1 accent-[#9E1220]" checked={revert} onChange={(e) => setRevert(e.target.checked)} />
+          <span>Retirer aussi les <strong>{p.votes} vote(s)</strong> crédités à {p.candidate || 'ce candidat'}</span></label>
+      )}
+      {p.status === 'PENDING' && <p className="mt-4 bg-amber-100 p-3 text-xs text-amber-900">Ce paiement est encore en attente : s'il aboutit chez l'opérateur après suppression, il ne sera plus crédité automatiquement.</p>}
+      <p className="mt-4 text-xs text-ink/55">Suppression définitive.</p>
+      {err && <p className="mt-3 bg-red-50 p-3 text-sm text-red-800">{err}</p>}
+      <div className="mt-6 flex gap-3">
+        <button className="btn btn-line flex-1 !px-4" onClick={onClose}>Annuler</button>
+        <button className={`${DANGER} flex-1 !px-4`} disabled={busy} onClick={run}>{busy ? '…' : 'Supprimer'}</button>
+      </div>
+    </Modal>
+  );
+}
+
 /* ------------------------------- Login ------------------------------ */
 function Login({ onLogin }) {
   const [f, setF] = useState({ email: '', password: '' });
@@ -38,8 +130,8 @@ function Login({ onLogin }) {
   }
   return (
     <div className="grid min-h-screen place-items-center bg-cream px-5">
-      <form onSubmit={submit} className="w-full max-w-sm bg-white p-8">
-        <img src="/logo.jpg" alt="FMSP" className="logo-blend mx-auto mb-6 h-16 w-auto" />
+      <form onSubmit={submit} className="w-full max-w-sm bg-surface p-8">
+        <img src="/logo-pa.jpg" alt="Parrainage Académique FMSP" className="mx-auto mb-6 aspect-square h-24 w-auto rounded-xl" />
         <h1 className="mb-6 text-center text-3xl">Espace admin</h1>
         <label className="label">Email</label>
         <input className="input mb-4" type="email" required autoComplete="username" value={f.email} onChange={(e) => setF({ ...f, email: e.target.value })} />
@@ -68,7 +160,7 @@ function SidebarContent({ tab, go, logout }) {
   return (
     <div className="flex h-full flex-col">
       <div className="flex items-center gap-3 border-b border-ink/10 px-5 py-5">
-        <img src="/logo.jpg" alt="FMSP" className="logo-blend h-10 w-auto" />
+        <img src="/logo-pa.jpg" alt="Parrainage Académique FMSP" className="aspect-square h-11 w-auto rounded-lg" />
         <span className="text-xs uppercase tracking-[0.25em]">Admin</span>
       </div>
       <nav className="flex-1 space-y-1 p-3" aria-label="Pages de l'admin">
@@ -80,6 +172,7 @@ function SidebarContent({ tab, go, logout }) {
         ))}
       </nav>
       <div className="space-y-1 border-t border-ink/10 p-3 text-sm uppercase tracking-[0.16em]">
+        <div className="flex items-center justify-between px-4 py-3 text-ink/70"><span>Thème</span><ThemeToggle /></div>
         <a href="/" className="flex items-center gap-3 px-4 py-3 text-ink/70 hover:bg-cream"><Svg d="M7 17L17 7M8 7h9v9" />Voir le site</a>
         <button onClick={logout} className="flex w-full items-center gap-3 px-4 py-3 text-left text-red-700 hover:bg-red-50"><Svg d="M9 21H5V3h4M16 17l5-5-5-5M21 12H9" />Déconnexion</button>
       </div>
@@ -114,16 +207,17 @@ function Dashboard({ token, logout }) {
   return (
     <div className="min-h-screen bg-cream/60 lg:grid lg:grid-cols-[260px_minmax(0,1fr)]">
       {/* Barre latérale (ordinateur) */}
-      <aside className="hidden border-r border-ink/10 bg-white lg:sticky lg:top-0 lg:block lg:h-screen">
+      <aside className="hidden border-r border-ink/10 bg-surface lg:sticky lg:top-0 lg:block lg:h-screen">
         <SidebarContent tab={tab} go={go} logout={logout} />
       </aside>
 
       <div className="min-w-0">
         {/* Barre du haut (mobile) */}
-        <header className="sticky top-0 z-30 flex items-center gap-3 border-b border-ink/10 bg-white/95 px-4 py-3 backdrop-blur lg:hidden">
+        <header className="sticky top-0 z-30 flex items-center gap-3 border-b border-ink/10 bg-surface/95 px-4 py-3 backdrop-blur lg:hidden">
           <button onClick={() => setDrawer(true)} aria-label="Ouvrir le menu" className="grid h-11 w-11 place-items-center border border-ink/15 transition active:scale-95"><Svg d="M4 6h16M4 12h16M4 18h16" /></button>
           <h1 className="flex-1 truncate font-serif text-2xl">{title}</h1>
-          <img src="/logo.jpg" alt="FMSP" className="logo-blend h-9 w-auto" />
+          <ThemeToggle />
+          <img src="/logo-pa.jpg" alt="Parrainage Académique FMSP" className="aspect-square h-9 w-auto rounded-md" />
         </header>
 
         <main className="mx-auto max-w-5xl px-4 py-6 pb-24 sm:px-6 lg:px-10 lg:py-10">
@@ -141,7 +235,7 @@ function Dashboard({ token, logout }) {
       {drawer && (
         <div className="fixed inset-0 z-50 lg:hidden">
           <div className={`backdrop-anim absolute inset-0 bg-black/55 ${closing ? 'is-closing' : ''}`} onClick={closeDrawer} />
-          <aside className={`drawer-panel absolute inset-y-0 left-0 w-[82%] max-w-[300px] bg-white shadow-2xl ${closing ? 'is-closing' : ''}`}>
+          <aside className={`drawer-panel absolute inset-y-0 left-0 w-[82%] max-w-[300px] bg-surface shadow-2xl ${closing ? 'is-closing' : ''}`}>
             <button onClick={closeDrawer} aria-label="Fermer le menu" className="absolute right-3 top-4 z-10 grid h-9 w-9 place-items-center text-ink/60"><Svg d="M6 6l12 12M18 6L6 18" /></button>
             <SidebarContent tab={tab} go={go} logout={logout} />
           </aside>
@@ -170,18 +264,18 @@ function Stats({ call }) {
       {cfg && <VotingClock cfg={cfg} />}
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-5">
         {cards.map(([l, v]) => (
-          <div key={l} className="bg-white p-5"><p className="text-xs uppercase tracking-[0.15em] text-ink/55">{l}</p><p className="mt-2 font-serif text-2xl">{v}</p></div>
+          <div key={l} className="bg-surface p-5"><p className="text-xs uppercase tracking-[0.15em] text-ink/55">{l}</p><p className="mt-2 font-serif text-2xl">{v}</p></div>
         ))}
       </div>
       <div className="grid gap-6 md:grid-cols-2">
-        <div className="bg-white p-5">
+        <div className="bg-surface p-5">
           <h3 className="mb-4 text-xl">Par opérateur</h3>
           {s.byProvider.length === 0 && <p className="text-sm text-ink/55">Aucun paiement réussi.</p>}
           {s.byProvider.map((p) => (
             <div key={p.provider} className="flex justify-between border-b border-ink/10 py-2 text-sm uppercase tracking-[0.12em]"><span>{p.provider} ({p.count})</span><span>{fcfa(p.amount)}</span></div>
           ))}
         </div>
-        <div className="bg-white p-5">
+        <div className="bg-surface p-5">
           <h3 className="mb-4 text-xl">14 derniers jours</h3>
           <div className="flex h-40 items-end gap-1.5">
             {s.daily.map((d) => (
@@ -203,7 +297,7 @@ function VotingClock({ cfg }) {
   const open = cfg.voting_open === 'true';
   const over = ends != null && ends <= Date.now();
   return (
-    <div className="flex flex-col gap-4 bg-white p-5 md:flex-row md:items-center md:justify-between">
+    <div className="flex flex-col gap-4 bg-surface p-5 md:flex-row md:items-center md:justify-between">
       <div>
         <p className="text-xs uppercase tracking-[0.2em] text-ink/55">Fin des votes</p>
         <p className="mt-1 font-serif text-2xl">
@@ -230,6 +324,8 @@ async function resizeImage(file, max = 900) {
 }
 
 function Candidates({ call }) {
+  const [showReset, setShowReset] = useState(false);
+  const [notice, setNotice] = useState('');
   const [list, setList] = useState([]);
   const [f, setF] = useState(EMPTY);
   const [busy, setBusy] = useState(false);
@@ -268,8 +364,14 @@ function Candidates({ call }) {
   }
 
   return (
+    <>
+    {showReset && <ResetVotes call={call} onClose={() => setShowReset(false)} onDone={(r) => { setShowReset(false); setNotice(`✓ Votes remis à zéro (${r.candidates} candidat(s)${r.payments ? `, ${r.payments} paiement(s) supprimé(s)` : ''}${r.likes ? `, ${r.likes} like(s)` : ''}).`); load(); }} />}
+    <div className="mb-6 flex flex-wrap items-center justify-between gap-3">
+      <p className="text-sm text-ink/70">{notice || 'Les photos s\'affichent sur le site dans l\'ordre des numéros ci-dessous.'}</p>
+      <button type="button" onClick={() => setShowReset(true)} className="btn !border-red-700 !px-5 !py-3 !text-xs !text-red-700 hover:!bg-red-700 hover:!text-white">Réinitialiser tous les votes</button>
+    </div>
     <div className="grid gap-8 lg:grid-cols-[380px_1fr]">
-      <form onSubmit={save} className="h-fit space-y-4 bg-white p-5">
+      <form onSubmit={save} className="h-fit space-y-4 bg-surface p-5">
         <h3 className="text-2xl">{f.id ? 'Modifier' : 'Ajouter'} un candidat</h3>
         <div className="flex items-center gap-4">
           <div className="h-28 w-20 shrink-0 overflow-hidden bg-cream">{f.photo && <img src={img(f.photo)} alt="" className="h-full w-full object-cover" />}</div>
@@ -282,7 +384,7 @@ function Candidates({ call }) {
         </div>
         <input className="input" placeholder="Filière / niveau (ex. Médecine 3)" value={f.filiere} onChange={(e) => setF({ ...f, filiere: e.target.value })} />
         <textarea className="input" rows={4} placeholder="Présentation (optionnel)" value={f.bio} onChange={(e) => setF({ ...f, bio: e.target.value })} />
-        <label className="flex items-center gap-3 text-sm"><input type="checkbox" className="accent-[#1E4D2B]" checked={f.active} onChange={(e) => setF({ ...f, active: e.target.checked })} /> Visible sur le site</label>
+        <label className="flex items-center gap-3 text-sm"><input type="checkbox" className="accent-[#9E1220]" checked={f.active} onChange={(e) => setF({ ...f, active: e.target.checked })} /> Visible sur le site</label>
         {msg && <p className="bg-red-50 p-3 text-sm text-red-800">{msg}</p>}
         <div className="flex gap-3">
           <button className="btn btn-solid flex-1 !px-4" disabled={busy}>{busy ? '…' : 'Enregistrer'}</button>
@@ -292,7 +394,7 @@ function Candidates({ call }) {
 
       <div className="space-y-2">
         {list.map((c) => (
-          <div key={c.id} className={`flex flex-wrap items-center gap-x-4 gap-y-3 bg-white p-3 ${c.active ? '' : 'opacity-50'}`}>
+          <div key={c.id} className={`flex flex-wrap items-center gap-x-4 gap-y-3 bg-surface p-3 ${c.active ? '' : 'opacity-50'}`}>
             <div className="h-16 w-12 shrink-0 overflow-hidden bg-cream">{c.photo && <img src={img(c.photo)} alt="" className="h-full w-full object-cover" />}</div>
             <div className="min-w-0 flex-1">
               <p className="truncate text-sm uppercase tracking-[0.14em]">{c.number != null ? `N°${c.number} · ` : ''}{c.name}</p>
@@ -305,9 +407,10 @@ function Candidates({ call }) {
             </div>
           </div>
         ))}
-        {list.length === 0 && <p className="bg-white p-8 text-center text-sm text-ink/55">Aucun candidat. Ajoutez le premier avec le formulaire.</p>}
+        {list.length === 0 && <p className="bg-surface p-8 text-center text-sm text-ink/55">Aucun candidat. Ajoutez le premier avec le formulaire.</p>}
       </div>
     </div>
+    </>
   );
 }
 
@@ -326,6 +429,7 @@ function Payments({ call }) {
   }, [call, status, q]);
   useEffect(() => { const t = setTimeout(load, 250); return () => clearTimeout(t); }, [load]);
 
+  const [del, setDel] = useState(null);
   async function act(p, what) {
     if (what === 'force' && !window.confirm(`Créditer ${p.votes} vote(s) sans confirmation de l'opérateur ?`)) return;
     try { await call(`/api/admin/payments/${p.id}/${what}`, { method: 'POST' }); load(); } catch (x) { window.alert(x.message); }
@@ -341,6 +445,7 @@ function Payments({ call }) {
 
   return (
     <div>
+      {del && <DeletePayment p={del} call={call} onClose={() => setDel(null)} onDone={() => { setDel(null); load(); }} />}
       <div className="mb-4 flex flex-wrap gap-3">
         <select className="input !w-full sm:!w-auto" value={status} onChange={(e) => setStatus(e.target.value)}>
           <option value="">Tous les statuts</option><option value="SUCCESS">Réussis</option><option value="PENDING">En attente</option><option value="FAILED">Échoués</option><option value="REVIEW">À vérifier</option>
@@ -351,7 +456,7 @@ function Payments({ call }) {
       </div>
       <div className="space-y-3 md:hidden">
         {rows.map((p) => (
-          <div key={p.id} className="bg-white p-4 text-sm">
+          <div key={p.id} className="bg-surface p-4 text-sm">
             <div className="flex items-start justify-between gap-3">
               <div className="min-w-0">
                 <p className="truncate font-medium">{p.candidate || '—'}</p>
@@ -366,17 +471,20 @@ function Payments({ call }) {
             </div>
             <p className="mt-3 text-xs text-ink/55">{fmtDate(p.created_at)}{p.voter_name || p.voter_phone ? ` · ${p.voter_name} ${p.voter_phone}` : ''}</p>
             {p.note && <p className="mt-1 text-xs text-ink/55">{p.note}</p>}
-            {p.status !== 'SUCCESS' && p.provider !== 'MANUAL' && (
-              <div className="mt-3 flex gap-5 border-t border-ink/10 pt-3 text-xs uppercase tracking-[0.1em]">
-                <button className="border-b border-ink" onClick={() => act(p, 'recheck')}>Revérifier</button>
-                <button className="border-b border-ink" onClick={() => act(p, 'force')}>Valider</button>
-              </div>
-            )}
+            <div className="mt-3 flex flex-wrap gap-x-5 gap-y-2 border-t border-ink/10 pt-3 text-xs uppercase tracking-[0.1em]">
+              {p.status !== 'SUCCESS' && p.provider !== 'MANUAL' && (
+                <>
+                  <button className="border-b border-ink" onClick={() => act(p, 'recheck')}>Revérifier</button>
+                  <button className="border-b border-ink" onClick={() => act(p, 'force')}>Valider</button>
+                </>
+              )}
+              <button className="border-b border-red-700 text-red-700" onClick={() => setDel(p)}>Supprimer</button>
+            </div>
           </div>
         ))}
-        {rows.length === 0 && <p className="bg-white p-10 text-center text-sm text-ink/55">Aucun paiement.</p>}
+        {rows.length === 0 && <p className="bg-surface p-10 text-center text-sm text-ink/55">Aucun paiement.</p>}
       </div>
-      <div className="hidden overflow-x-auto bg-white md:block">
+      <div className="hidden overflow-x-auto bg-surface md:block">
         <table className="w-full min-w-[820px] text-left text-sm">
           <thead className="border-b border-ink/10 text-xs uppercase tracking-[0.12em] text-ink/55">
             <tr>{['Date', 'Référence', 'Candidat', 'Votes', 'Montant', 'Opérateur', 'Statut', ''].map((h) => <th key={h} className="p-3 font-medium">{h}</th>)}</tr>
@@ -393,8 +501,9 @@ function Payments({ call }) {
                 <td className="p-3"><span className={`px-2 py-1 text-xs ${TONE[p.status] || ''}`}>{p.status}</span>{p.note && <div className="mt-1 max-w-[200px] text-xs text-ink/55">{p.note}</div>}</td>
                 <td className="whitespace-nowrap p-3 text-xs uppercase tracking-[0.1em]">
                   {p.status !== 'SUCCESS' && p.provider !== 'MANUAL' && (
-                    <><button className="mr-3 border-b border-ink" onClick={() => act(p, 'recheck')}>Revérifier</button><button className="border-b border-ink" onClick={() => act(p, 'force')}>Valider</button></>
+                    <><button className="mr-3 border-b border-ink" onClick={() => act(p, 'recheck')}>Revérifier</button><button className="mr-3 border-b border-ink" onClick={() => act(p, 'force')}>Valider</button></>
                   )}
+                  <button className="border-b border-red-700 text-red-700" onClick={() => setDel(p)}>Supprimer</button>
                 </td>
               </tr>
             ))}
@@ -423,7 +532,7 @@ function Settings({ call }) {
     e.preventDefault(); setMsg('');
     try {
       await call('/api/admin/settings', { method: 'PUT', body: {
-        event_title: f.event_title, event_season: f.event_season, vote_price: f.vote_price, voting_open: f.voting_open,
+        event_title: f.event_title, event_season: f.event_season, voting_open: f.voting_open,
         show_votes: f.show_votes, voting_deadline: f.deadline ? new Date(f.deadline).toISOString() : '',
         providers_enabled: f.providers.join(','), contact_whatsapp: f.contact_whatsapp, rules: f.rules,
       } });
@@ -434,18 +543,17 @@ function Settings({ call }) {
 
   return (
     <div className="grid gap-8 lg:grid-cols-[1fr_380px]">
-      <form onSubmit={save} className="space-y-5 bg-white p-6">
+      <form onSubmit={save} className="space-y-5 bg-surface p-6">
         <div className="grid gap-4 sm:grid-cols-2">
-          <div><label className="label">Prix d'un vote (FCFA)</label><input className="input" type="number" min="100" step="50" value={f.vote_price} onChange={set('vote_price')} /></div>
-          <div><label className="label">Fin des votes (optionnel)</label><input className="input" type="datetime-local" value={f.deadline} onChange={set('deadline')} /></div>
+          <div className="sm:col-span-2"><label className="label">Fin des votes (optionnel)</label><input className="input" type="datetime-local" value={f.deadline} onChange={set('deadline')} /></div>
         </div>
-        <label className="flex items-center gap-3 text-sm"><input type="checkbox" className="accent-[#1E4D2B]" checked={f.voting_open} onChange={(e) => setF({ ...f, voting_open: e.target.checked })} /> Votes ouverts</label>
-        <label className="flex items-center gap-3 text-sm"><input type="checkbox" className="accent-[#1E4D2B]" checked={f.show_votes} onChange={(e) => setF({ ...f, show_votes: e.target.checked })} /> Afficher les votes et le classement au public</label>
+        <label className="flex items-center gap-3 text-sm"><input type="checkbox" className="accent-[#9E1220]" checked={f.voting_open} onChange={(e) => setF({ ...f, voting_open: e.target.checked })} /> Votes ouverts</label>
+        <label className="flex items-center gap-3 text-sm"><input type="checkbox" className="accent-[#9E1220]" checked={f.show_votes} onChange={(e) => setF({ ...f, show_votes: e.target.checked })} /> Afficher les pourcentages et le classement au public <span className="text-xs text-ink/55">(le nombre de votes reste visible uniquement ici, dans l'admin)</span></label>
         <div>
           <span className="label">Moyens de paiement proposés</span>
           <div className="flex gap-6 text-sm">
             {['fapshi', 'geniuspay'].map((id) => (
-              <label key={id} className="flex items-center gap-2"><input type="checkbox" className="accent-[#1E4D2B]" checked={f.providers.includes(id)} onChange={() => toggleProv(id)} /> {id === 'fapshi' ? 'Fapshi' : 'GeniusPay'}</label>
+              <label key={id} className="flex items-center gap-2"><input type="checkbox" className="accent-[#9E1220]" checked={f.providers.includes(id)} onChange={() => toggleProv(id)} /> {id === 'fapshi' ? 'Fapshi' : 'GeniusPay'}</label>
             ))}
           </div>
         </div>
@@ -457,8 +565,15 @@ function Settings({ call }) {
         <div className="flex items-center gap-4"><button className="btn btn-solid">Enregistrer</button>{msg && <span className="text-sm">{msg}</span>}</div>
       </form>
 
-      <div className="h-fit space-y-4 bg-white p-6 text-sm">
-        <h3 className="text-xl">URLs de webhook</h3>
+      <div className="h-fit space-y-4 bg-surface p-6 text-sm">
+        <h3 className="text-xl">Packs de votes</h3>
+        <ul className="divide-y divide-ink/10 text-sm">
+          {[[100, 1], [500, 6], [1000, 12], [2000, 24], [5000, 55], [10000, 110], [20000, 220], [50000, 550]].map(([a, v]) => (
+            <li key={a} className="flex justify-between py-1.5"><span>{fcfa(a)}</span><strong className="font-medium">{v} vote{v > 1 ? 's' : ''}</strong></li>
+          ))}
+        </ul>
+        <p className="text-xs text-ink/55">Un montant libre est décomposé en packs. Calculé par le serveur.</p>
+        <h3 className="pt-4 text-xl">URLs de webhook</h3>
         <p className="text-ink/65">À coller dans les tableaux de bord des opérateurs :</p>
         <div><p className="label">Fapshi</p><code className="block break-all bg-cream p-3 text-xs">{API}/api/webhooks/fapshi</code></div>
         <div><p className="label">GeniusPay</p><code className="block break-all bg-cream p-3 text-xs">{API}/api/webhooks/geniuspay</code></div>

@@ -4,8 +4,6 @@ import Link from 'next/link';
 import { api, img } from '@/lib/api';
 import CountUp from '@/components/CountUp';
 
-const nf = (n) => new Intl.NumberFormat('fr-FR').format(n).replace(/[\u202f\u00a0]/g, ' ');
-
 export default function Classement() {
   const [cfg, setCfg] = useState(null);
   const [cands, setCands] = useState(null);
@@ -13,7 +11,7 @@ export default function Classement() {
   const [err, setErr] = useState('');
 
   useEffect(() => {
-    Promise.all([api('/api/config'), api('/api/candidates')])
+    Promise.all([api('/api/config'), api('/api/candidates?sort=rank')])
       .then(([c, l]) => { setCfg(c); setCands(l); })
       .catch(() => setErr('Impossible de charger le classement.'));
   }, []);
@@ -22,13 +20,13 @@ export default function Classement() {
   useEffect(() => {
     const t = setInterval(() => {
       if (document.hidden) return;
-      api('/api/candidates').then(setCands).catch(() => {});
+      api('/api/candidates?sort=rank').then(setCands).catch(() => {});
     }, 30000);
     return () => clearInterval(t);
   }, []);
 
   const list = (cands || []).filter((c) => c.category === tab);
-  const max = Math.max(1, ...list.map((c) => c.votes || 0));
+  const max = Math.max(1, ...list.map((c) => c.percent || 0));
 
   return (
     <div className="mx-auto max-w-3xl px-5 pb-10 pt-14">
@@ -57,9 +55,9 @@ export default function Classement() {
               </div>
               <div className="min-w-0 flex-1">
                 <p className="truncate text-sm uppercase tracking-[0.16em]">{c.name}</p>
-                <div className="mt-2 h-1.5 bg-cream"><div className={`bar-fill h-full bg-gold ${i === 0 ? 'bar-first' : ''}`} style={{ '--w': `${((c.votes || 0) / max) * 100}%`, animationDelay: `${Math.min(i, 10) * 70 + 200}ms` }} /></div>
+                <div className="mt-2 h-1.5 bg-cream"><div className={`bar-fill h-full bg-gold ${i === 0 ? 'bar-first' : ''}`} style={{ '--w': `${((c.percent || 0) / max) * 100}%`, animationDelay: `${Math.min(i, 10) * 70 + 200}ms` }} /></div>
               </div>
-              <span className="w-24 text-right text-lg tabular-nums"><CountUp value={c.votes || 0} /></span>
+              <span className="w-24 text-right text-lg tabular-nums"><CountUp value={c.percent || 0} decimals={1} /> %</span>
             </li>
           ))}
           {cands && list.length === 0 && <li className="py-12 text-center text-sm uppercase tracking-[0.2em] text-ink/50">Aucun candidat pour l'instant.</li>}

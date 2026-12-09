@@ -18,7 +18,7 @@ export default function BottomNav() {
   return (
     <>
       <div className="h-[4.5rem] md:hidden" aria-hidden="true" />
-      <nav aria-label="Navigation principale" className="fixed inset-x-0 bottom-0 z-40 border-t border-ink/10 bg-white/95 pb-[env(safe-area-inset-bottom)] backdrop-blur md:hidden">
+      <nav aria-label="Navigation principale" className="fixed inset-x-0 bottom-0 z-40 border-t border-ink/10 bg-surface/95 pb-[env(safe-area-inset-bottom)] backdrop-blur md:hidden">
         <ul className="mx-auto grid max-w-md grid-cols-2">
           {items.map((it) => (
             <li key={it.label}>

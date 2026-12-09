@@ -8,4 +8,4 @@ export const SITE_URL = (
 ).replace(/\/$/, '');
 
 export const SITE_NAME = 'Parrainage Miss/Master FMSP 2026-2027';
-export const AUTHOR = { name: 'Chris Xhris Dior', url: 'https://xhrisfolio.vercel.app' };
+export const AUTHOR = { name: 'Xhris Dior', url: 'https://xhrisfolio.vercel.app' };

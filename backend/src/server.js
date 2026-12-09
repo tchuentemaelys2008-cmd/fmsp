@@ -34,13 +34,22 @@ app.use('/api', limiter(60_000, 300));
 const h = (fn) => (req, res, next) => fn(req, res, next).catch(next);
 
 /* ------------------------------ Helpers ----------------------------- */
+const { PACKS, STEP, MAX_AMOUNT, votesForAmount } = require('./packs');
 const sha = (s) => crypto.createHash('sha256').update(String(s)).digest('hex');
-const pub = (r, show) => ({
-  id: r.id, number: r.number, name: r.name, category: r.category, filiere: r.filiere, bio: r.bio,
-  photo: r.photo_id ? `/api/images/${r.photo_id}` : null, votes: show ? r.votes : null, active: r.active,
-  likes: r.likes || 0, liked: !!r.liked,
-});
+// Cote public : JAMAIS le nombre de votes, seulement le pourcentage dans la categorie (si l'admin l'autorise).
+// Le nombre de votes (`votes`) n'est renvoye que pour l'admin.
+const pub = (r, show, admin = false) => {
+  const total = Number(r.cat_total) || 0;
+  return {
+    id: r.id, number: r.number, name: r.name, category: r.category, filiere: r.filiere, bio: r.bio,
+    photo: r.photo_id ? `/api/images/${r.photo_id}` : null, active: r.active,
+    ...(admin ? { votes: r.votes } : {}),
+    percent: !admin && show ? (total > 0 ? Math.round((r.votes / total) * 1000) / 10 : 0) : null,
+    likes: r.likes || 0, liked: !!r.liked,
+  };
+};
 
+const SALT = () => process.env.LIKE_SALT || process.env.JWT_SECRET || process.env.ADMIN_PASSWORD || 'fmsp';
 // Identifiant anonyme du visiteur = empreinte de son IP (IPv6 regroupe par /64). L'IP brute n'est jamais stockee.
 const ipKey = (req) => {
   let a = String(req.ip || '').replace(/^::ffff:/i, '');
@@ -51,9 +60,16 @@ const ipKey = (req) => {
     const full = [...head, ...Array(Math.max(0, 8 - head.length - tail.length)).fill('0'), ...tail];
     a = full.slice(0, 4).map((x) => x.padStart(4, '0')).join(':');
   }
-  return sha(`${a}|${process.env.LIKE_SALT || process.env.JWT_SECRET || process.env.ADMIN_PASSWORD || 'fmsp'}`);
+  return sha(`${a}|${SALT()}`);
+};
+// Identifiant anonyme de l'appareil (envoye par le navigateur) : il survit aux changements d'IP.
+const deviceKey = (req) => {
+  const d = String(req.headers['x-device-id'] || '');
+  return /^[A-Za-z0-9-]{16,64}$/.test(d) ? sha(`dev|${d}|${SALT()}`) : null;
 };
 const LIKES_SQL = `(SELECT COUNT(*)::int FROM candidate_likes l WHERE l.candidate_id=c.id) AS likes`;
+const CAT_TOTAL_SQL = `(SELECT COALESCE(SUM(v.votes),0)::int FROM candidates v WHERE v.active AND v.category=c.category) AS cat_total`;
+const likedSql = (ip, dev) => `EXISTS(SELECT 1 FROM candidate_likes l WHERE l.candidate_id=c.id AND (l.ip_hash=${ip} OR (l.device_hash IS NOT NULL AND l.device_hash=${dev}::text))) AS liked`;
 const clean = (v, max) => String(v == null ? '' : v).trim().slice(0, max);
 const frontBase = (req) => {
   const o = (req.headers.origin || '').replace(/\/$/, '');
@@ -71,7 +87,7 @@ app.get('/health', h(async (_req, res) => { await pool.query('SELECT 1'); res.js
 app.get('/api/config', h(async (_req, res) => {
   const s = await getSettings();
   res.json({
-    title: s.event_title, season: s.event_season, votePrice: Number(s.vote_price),
+    title: s.event_title, season: s.event_season, votePrice: PACKS[0].amount, packs: PACKS, packStep: STEP,
     votingOpen: votingOpen(s), deadline: s.voting_deadline || null, showVotes: s.show_votes === 'true',
     rules: s.rules, whatsapp: s.contact_whatsapp,
     providers: availableProviders(s).map((id) => ({ id, label: providers.LABELS[id], min: providers.MIN[id] })),
@@ -81,13 +97,14 @@ app.get('/api/config', h(async (_req, res) => {
 app.get('/api/candidates', h(async (req, res) => {
   const s = await getSettings();
   const show = s.show_votes === 'true';
+  // Ordre d'affichage = numeros attribues dans l'admin. Le classement (?sort=rank) trie par resultats si l'admin les affiche.
+  const rank = req.query.sort === 'rank' && show;
   const cat = ['MISS', 'MASTER'].includes(req.query.category) ? req.query.category : null;
   const { rows } = await pool.query(
-    `SELECT c.*, ${LIKES_SQL},
-            EXISTS(SELECT 1 FROM candidate_likes l WHERE l.candidate_id=c.id AND l.ip_hash=$1) AS liked
-     FROM candidates c WHERE c.active ${cat ? 'AND c.category=$2' : ''}
-     ORDER BY ${show ? 'c.votes DESC, c.id' : 'COALESCE(c.number, 9999), c.id'}`,
-    cat ? [ipKey(req), cat] : [ipKey(req)]
+    `SELECT c.*, ${LIKES_SQL}, ${CAT_TOTAL_SQL}, ${likedSql('$1', '$2')}
+     FROM candidates c WHERE c.active ${cat ? 'AND c.category=$3' : ''}
+     ORDER BY ${rank ? 'c.votes DESC, COALESCE(c.number, 9999), c.id' : 'COALESCE(c.number, 9999), c.id'}`,
+    cat ? [ipKey(req), deviceKey(req), cat] : [ipKey(req), deviceKey(req)]
   );
   res.set('Cache-Control', 'no-store');
   res.json(rows.map((r) => pub(r, show)));
@@ -97,10 +114,9 @@ app.get('/api/candidates', h(async (req, res) => {
 app.get('/api/candidates/:id', h(async (req, res) => {
   const s = await getSettings();
   const { rows } = await pool.query(
-    `SELECT c.*, ${LIKES_SQL},
-            EXISTS(SELECT 1 FROM candidate_likes l WHERE l.candidate_id=c.id AND l.ip_hash=$2) AS liked
+    `SELECT c.*, ${LIKES_SQL}, ${CAT_TOTAL_SQL}, ${likedSql('$2', '$3')}
      FROM candidates c WHERE c.id=$1 AND c.active`,
-    [Number(req.params.id) || 0, ipKey(req)]
+    [Number(req.params.id) || 0, ipKey(req), deviceKey(req)]
   );
   if (!rows[0]) return res.status(404).json({ error: 'Candidat introuvable.' });
   res.set('Cache-Control', 'no-store');
@@ -109,25 +125,39 @@ app.get('/api/candidates/:id', h(async (req, res) => {
 
 /* Likes : un seul par IP et par candidat. POST = liker, DELETE = retirer. Les deux sont idempotents :
    repeter l'action ne change rien, donc liker / unliker en boucle ne cree jamais de like en plus. */
-const likeState = async (id, key) => (await pool.query(
+const likeState = async (id, ip, dev) => (await pool.query(
   `SELECT (SELECT COUNT(*)::int FROM candidate_likes WHERE candidate_id=$1) AS likes,
-          EXISTS(SELECT 1 FROM candidate_likes WHERE candidate_id=$1 AND ip_hash=$2) AS liked`, [id, key])).rows[0];
+          EXISTS(SELECT 1 FROM candidate_likes WHERE candidate_id=$1 AND (ip_hash=$2 OR ($3::text IS NOT NULL AND device_hash=$3))) AS liked`,
+  [id, ip, dev])).rows[0];
 
 app.post('/api/candidates/:id/like', limiter(60_000, 60), h(async (req, res) => {
   const id = Number(req.params.id) || 0;
   if (!(await pool.query('SELECT 1 FROM candidates WHERE id=$1 AND active', [id])).rows[0]) return res.status(404).json({ error: 'Candidat introuvable.' });
-  const key = ipKey(req);
-  await pool.query('INSERT INTO candidate_likes(candidate_id, ip_hash) VALUES($1,$2) ON CONFLICT DO NOTHING', [id, key]);
+  const ip = ipKey(req);
+  const dev = deviceKey(req);
+  // Deja like depuis cette IP OU cet appareil ? Alors on n'ajoute rien (meme si l'IP a change depuis).
+  const has = await pool.query(
+    `SELECT 1 FROM candidate_likes WHERE candidate_id=$1 AND (ip_hash=$2 OR ($3::text IS NOT NULL AND device_hash=$3))`, [id, ip, dev]);
+  if (!has.rows.length) {
+    await pool.query('INSERT INTO candidate_likes(candidate_id, ip_hash, device_hash) VALUES($1,$2,$3) ON CONFLICT DO NOTHING', [id, ip, dev]);
+  } else if (dev) {
+    // Like retrouve par l'IP : on y rattache l'appareil pour qu'il reste reconnu quand l'IP changera.
+    await pool.query(
+      `UPDATE candidate_likes SET device_hash=$3 WHERE candidate_id=$1 AND ip_hash=$2 AND device_hash IS NULL
+         AND NOT EXISTS (SELECT 1 FROM candidate_likes WHERE candidate_id=$1 AND device_hash=$3)`, [id, ip, dev]);
+  }
   res.set('Cache-Control', 'no-store');
-  res.json(await likeState(id, key));
+  res.json(await likeState(id, ip, dev));
 }));
 
 app.delete('/api/candidates/:id/like', limiter(60_000, 60), h(async (req, res) => {
   const id = Number(req.params.id) || 0;
-  const key = ipKey(req);
-  await pool.query('DELETE FROM candidate_likes WHERE candidate_id=$1 AND ip_hash=$2', [id, key]);
+  const ip = ipKey(req);
+  const dev = deviceKey(req);
+  await pool.query(
+    `DELETE FROM candidate_likes WHERE candidate_id=$1 AND (ip_hash=$2 OR ($3::text IS NOT NULL AND device_hash=$3))`, [id, ip, dev]);
   res.set('Cache-Control', 'no-store');
-  res.json(await likeState(id, key));
+  res.json(await likeState(id, ip, dev));
 }));
 
 app.get('/api/images/:id', h(async (req, res) => {
@@ -141,15 +171,17 @@ app.post('/api/payments', limiter(60_000, 12), h(async (req, res) => {
   const s = await getSettings();
   if (!votingOpen(s)) return res.status(400).json({ error: 'Les votes sont fermés.' });
 
-  const { candidateId, votes, provider, name, email, phone } = req.body || {};
-  const n = parseInt(votes, 10);
-  if (!Number.isInteger(n) || n < 1 || n > 10000) return res.status(400).json({ error: 'Nombre de votes invalide (1 à 10 000).' });
+  const { candidateId, amount: rawAmount, provider, name, email, phone } = req.body || {};
+  const amount = parseInt(rawAmount, 10);
+  if (!Number.isInteger(amount) || amount < STEP || amount > MAX_AMOUNT || amount % STEP !== 0) {
+    return res.status(400).json({ error: `Montant invalide (multiple de ${STEP} FCFA, entre ${STEP} et ${MAX_AMOUNT}).` });
+  }
+  const n = votesForAmount(amount); // le serveur calcule toujours les votes : le client ne peut pas les imposer
   if (!availableProviders(s).includes(provider)) return res.status(400).json({ error: "Moyen de paiement indisponible." });
 
   const cand = (await pool.query('SELECT * FROM candidates WHERE id=$1 AND active', [Number(candidateId) || 0])).rows[0];
   if (!cand) return res.status(404).json({ error: 'Candidat introuvable.' });
 
-  const amount = n * Number(s.vote_price);
   if (amount < providers.MIN[provider]) {
     return res.status(400).json({ error: `Montant minimum avec ce moyen de paiement : ${providers.MIN[provider]} FCFA.` });
   }
@@ -250,8 +282,8 @@ admin.get('/stats', h(async (_req, res) => {
 }));
 
 admin.get('/candidates', h(async (_req, res) => {
-  const { rows } = await pool.query(`SELECT c.*, ${LIKES_SQL} FROM candidates c ORDER BY c.category, c.votes DESC, c.id`);
-  res.json(rows.map((r) => pub(r, true)).map((c, i) => ({ ...c, photo_id: rows[i].photo_id })));
+  const { rows } = await pool.query(`SELECT c.*, ${LIKES_SQL} FROM candidates c ORDER BY c.category, COALESCE(c.number, 9999), c.id`);
+  res.json(rows.map((r) => pub(r, true, true)).map((c, i) => ({ ...c, photo_id: rows[i].photo_id })));
 }));
 
 const candFields = (b) => ({
@@ -337,6 +369,51 @@ admin.post('/payments/:id/force', h(async (req, res) => {
   const p = await pay.byId(req.params.id);
   if (!p || p.provider === 'MANUAL') return res.status(404).json({ error: 'Introuvable.' });
   res.json(await pay.credit(p.id));
+}));
+
+/* Supprimer une transaction. `revert=1` retire aussi du candidat les votes qu'elle avait credites. */
+admin.delete('/payments/:id', h(async (req, res) => {
+  const id = Number(req.params.id) || 0;
+  const revert = req.query.revert === '1';
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN');
+    const p = (await client.query('SELECT * FROM payments WHERE id=$1 FOR UPDATE', [id])).rows[0];
+    if (!p) { await client.query('ROLLBACK'); return res.status(404).json({ error: 'Transaction introuvable.' }); }
+    let reverted = 0;
+    if (revert && p.credited && p.status === 'SUCCESS' && p.candidate_id) {
+      await client.query('UPDATE candidates SET votes = GREATEST(0, votes - $1) WHERE id=$2', [p.votes, p.candidate_id]);
+      reverted = p.votes;
+    }
+    await client.query('DELETE FROM payments WHERE id=$1', [id]);
+    await client.query('COMMIT');
+    res.json({ ok: true, reverted });
+  } catch (e) {
+    await client.query('ROLLBACK');
+    throw e;
+  } finally {
+    client.release();
+  }
+}));
+
+/* Remet les votes de TOUS les candidats a zero. Options : vider l'historique des paiements (hors paiements en attente) et les likes. */
+admin.post('/reset-votes', h(async (req, res) => {
+  const b = req.body || {};
+  if (b.confirm !== 'REINITIALISER') return res.status(400).json({ error: 'Confirmation invalide.' });
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN');
+    const cands = (await client.query('UPDATE candidates SET votes = 0 WHERE votes <> 0')).rowCount;
+    const payments = b.clearPayments ? (await client.query(`DELETE FROM payments WHERE status <> 'PENDING'`)).rowCount : 0;
+    const likes = b.clearLikes ? (await client.query('DELETE FROM candidate_likes')).rowCount : 0;
+    await client.query('COMMIT');
+    res.json({ ok: true, candidates: cands, payments, likes });
+  } catch (e) {
+    await client.query('ROLLBACK');
+    throw e;
+  } finally {
+    client.release();
+  }
 }));
 
 admin.get('/settings', h(async (_req, res) => res.json(await getSettings())));

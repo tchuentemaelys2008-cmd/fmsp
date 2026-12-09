@@ -36,7 +36,7 @@ export default function CandidateCard({ c, showVotes }) {
           <div className="grid h-full place-items-center font-serif text-7xl text-fmsp/25 transition duration-500 group-hover:scale-125 group-hover:text-fmsp/40">{c.name.charAt(0)}</div>
         )}
         {c.number != null && (
-          <span className="absolute left-3 top-3 bg-white px-2.5 py-1 text-xs tracking-[0.2em] transition duration-300 group-hover:bg-gold">N°{c.number}</span>
+          <span className="absolute left-3 top-3 bg-surface px-2.5 py-1 text-xs tracking-[0.2em] transition duration-300 group-hover:bg-gold">N°{c.number}</span>
         )}
         <LikeButton id={c.id} likes={c.likes} liked={c.liked} className="absolute right-3 top-3" />
         <div aria-hidden="true" className="pointer-events-none absolute inset-x-0 bottom-0 translate-y-full bg-gradient-to-t from-black/75 to-transparent px-4 pb-4 pt-12 text-center text-xs uppercase tracking-[0.3em] text-white transition duration-500 ease-out group-hover:translate-y-0">
@@ -47,8 +47,11 @@ export default function CandidateCard({ c, showVotes }) {
         <Link href={href} onClick={(e) => e.stopPropagation()}>{c.name}</Link>
       </h3>
       {c.filiere && <p className="mt-1 text-xs uppercase tracking-[0.15em] text-ink/55">{c.filiere}</p>}
-      {showVotes && c.votes != null && (
-        <p className="mt-2 text-lg tracking-wider"><CountUp value={c.votes} /> votes</p>
+      {showVotes && c.percent != null && (
+        <div className="mt-2">
+          <p className="text-lg tracking-wider text-fmsp"><CountUp value={c.percent} decimals={1} /> %</p>
+          <div className="mt-1.5 h-1 bg-ink/10"><div className="bar-fill h-full bg-gold" style={{ '--w': `${Math.min(100, c.percent)}%` }} /></div>
+        </div>
       )}
     </article>
   );

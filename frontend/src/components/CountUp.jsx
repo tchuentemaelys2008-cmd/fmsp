@@ -4,7 +4,9 @@ import { useEffect, useRef, useState } from 'react';
 const nf = (n) => new Intl.NumberFormat('fr-FR').format(n).replace(/[\u202f\u00a0]/g, ' ');
 
 /** Compteur qui s'anime de 0 (ou de l'ancienne valeur) jusqu'à `value`. */
-export default function CountUp({ value = 0, duration = 1300, format = nf }) {
+export default function CountUp({ value = 0, duration = 1300, decimals = 0, format }) {
+  const scale = 10 ** decimals;
+  const fmt = format || (decimals ? (n) => new Intl.NumberFormat('fr-FR', { minimumFractionDigits: decimals, maximumFractionDigits: decimals }).format(n / scale) : nf);
   const ref = useRef(null);
   const prev = useRef(0);
   const [n, setN] = useState(0);
@@ -20,7 +22,7 @@ export default function CountUp({ value = 0, duration = 1300, format = nf }) {
 
   useEffect(() => {
     if (!visible) return undefined;
-    const to = Number(value) || 0;
+    const to = Math.round((Number(value) || 0) * scale);
     const from = prev.current;
     const reduce = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     if (reduce || from === to) { prev.current = to; setN(to); return undefined; }
@@ -35,7 +37,7 @@ export default function CountUp({ value = 0, duration = 1300, format = nf }) {
     };
     raf = requestAnimationFrame(step);
     return () => cancelAnimationFrame(raf);
-  }, [visible, value, duration]);
+  }, [visible, value, duration, scale]);
 
-  return <span ref={ref} className="tabular-nums">{format(n)}</span>;
+  return <span ref={ref} className="tabular-nums">{fmt(n)}</span>;
 }

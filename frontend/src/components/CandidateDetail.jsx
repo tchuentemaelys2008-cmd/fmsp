@@ -55,7 +55,7 @@ export default function CandidateDetail({ initial }) {
             ) : (
               <div className="grid h-full place-items-center font-serif text-9xl text-fmsp/25">{c.name.charAt(0)}</div>
             )}
-            {c.number != null && <span className="absolute left-4 top-4 bg-white px-3 py-1.5 text-xs tracking-[0.2em]">N°{c.number}</span>}
+            {c.number != null && <span className="absolute left-4 top-4 bg-surface px-3 py-1.5 text-xs tracking-[0.2em]">N°{c.number}</span>}
           </div>
         </div>
 
@@ -69,10 +69,11 @@ export default function CandidateDetail({ initial }) {
             <button onClick={share} className="btn btn-line !min-h-0 !rounded-full !px-6 !py-3 !text-xs">{copied ? 'Lien copié ✓' : 'Partager'}</button>
           </div>
 
-          {c.votes != null && (
+          {c.percent != null && (
             <div className="anim-fade-up mt-8 border-y border-ink/10 py-5" style={{ animationDelay: '.42s' }}>
-              <p className="font-serif text-5xl tabular-nums text-fmsp"><CountUp value={c.votes} /></p>
-              <p className="mt-1 text-xs uppercase tracking-[0.2em] text-ink/55">votes</p>
+              <p className="font-serif text-5xl tabular-nums text-fmsp"><CountUp value={c.percent} decimals={1} /> %</p>
+              <p className="mt-1 text-xs uppercase tracking-[0.2em] text-ink/55">des votes {kind === 'Miss' ? 'des Miss' : 'des Master'}</p>
+              <div className="mt-3 h-1.5 bg-ink/10"><div className="bar-fill h-full bg-gold" style={{ '--w': `${Math.min(100, c.percent)}%` }} /></div>
             </div>
           )}
 
@@ -111,11 +112,11 @@ export default function CandidateDetail({ initial }) {
       )}
 
       {/* Barre « Voter » toujours visible en bas */}
-      <div className="vote-bar fixed inset-x-0 bottom-0 z-40 border-t border-ink/10 bg-white/95 pb-[env(safe-area-inset-bottom)] backdrop-blur">
+      <div className="vote-bar fixed inset-x-0 bottom-0 z-40 border-t border-ink/10 bg-surface/95 pb-[env(safe-area-inset-bottom)] backdrop-blur">
         <div className="mx-auto flex max-w-5xl items-center gap-4 px-5 py-3">
           <div className="hidden min-w-0 flex-1 sm:block">
             <p className="truncate text-sm uppercase tracking-[0.16em]">{c.name}</p>
-            <p className="text-xs text-ink/55">{cfg ? (canVote ? `1 vote = ${fcfa(cfg.votePrice)}` : 'Votes fermés') : ' '}</p>
+            <p className="text-xs text-ink/55">{cfg ? (canVote ? `Packs dès ${fcfa(cfg.votePrice)}` : 'Votes fermés') : ' '}</p>
           </div>
           <button className="btn btn-solid w-full sm:w-auto sm:min-w-[260px]" disabled={!cfg || !canVote} onClick={() => setOpen(true)}>
             {!cfg ? '…' : canVote ? `Voter pour ${c.name.split(' ')[0]}` : 'Votes fermés'}

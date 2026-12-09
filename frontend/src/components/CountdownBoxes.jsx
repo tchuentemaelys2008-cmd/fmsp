@@ -32,7 +32,7 @@ export default function CountdownBoxes({ to, onEnd, className = '' }) {
   return (
     <div role="timer" aria-label="Temps restant avant la fin des votes" className={`flex gap-2 ${className}`}>
       {units.map(([label, v]) => (
-        <div key={label} className="min-w-[3.6rem] bg-white px-2 py-2 text-center shadow-sm md:min-w-[4.2rem]">
+        <div key={label} className="min-w-[3.6rem] bg-surface px-2 py-2 text-center shadow-sm md:min-w-[4.2rem]">
           <span key={v} className={`tick block font-serif text-2xl tabular-nums md:text-3xl ${urgent ? 'text-red-700' : 'text-fmsp'}`}>{v}</span>
           <span className="block text-[10px] uppercase tracking-[0.2em] text-ink/55">{label}</span>
         </div>

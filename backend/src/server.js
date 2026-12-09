@@ -38,7 +38,22 @@ const sha = (s) => crypto.createHash('sha256').update(String(s)).digest('hex');
 const pub = (r, show) => ({
   id: r.id, number: r.number, name: r.name, category: r.category, filiere: r.filiere, bio: r.bio,
   photo: r.photo_id ? `/api/images/${r.photo_id}` : null, votes: show ? r.votes : null, active: r.active,
+  likes: r.likes || 0, liked: !!r.liked,
 });
+
+// Identifiant anonyme du visiteur = empreinte de son IP (IPv6 regroupe par /64). L'IP brute n'est jamais stockee.
+const ipKey = (req) => {
+  let a = String(req.ip || '').replace(/^::ffff:/i, '');
+  if (a.includes(':')) {
+    const [hd, tl = ''] = a.split('::');
+    const head = hd ? hd.split(':') : [];
+    const tail = tl ? tl.split(':') : [];
+    const full = [...head, ...Array(Math.max(0, 8 - head.length - tail.length)).fill('0'), ...tail];
+    a = full.slice(0, 4).map((x) => x.padStart(4, '0')).join(':');
+  }
+  return sha(`${a}|${process.env.LIKE_SALT || process.env.JWT_SECRET || process.env.ADMIN_PASSWORD || 'fmsp'}`);
+};
+const LIKES_SQL = `(SELECT COUNT(*)::int FROM candidate_likes l WHERE l.candidate_id=c.id) AS likes`;
 const clean = (v, max) => String(v == null ? '' : v).trim().slice(0, max);
 const frontBase = (req) => {
   const o = (req.headers.origin || '').replace(/\/$/, '');
@@ -68,11 +83,51 @@ app.get('/api/candidates', h(async (req, res) => {
   const show = s.show_votes === 'true';
   const cat = ['MISS', 'MASTER'].includes(req.query.category) ? req.query.category : null;
   const { rows } = await pool.query(
-    `SELECT * FROM candidates WHERE active ${cat ? 'AND category=$1' : ''}
-     ORDER BY ${show ? 'votes DESC, id' : 'COALESCE(number, 9999), id'}`,
-    cat ? [cat] : []
+    `SELECT c.*, ${LIKES_SQL},
+            EXISTS(SELECT 1 FROM candidate_likes l WHERE l.candidate_id=c.id AND l.ip_hash=$1) AS liked
+     FROM candidates c WHERE c.active ${cat ? 'AND c.category=$2' : ''}
+     ORDER BY ${show ? 'c.votes DESC, c.id' : 'COALESCE(c.number, 9999), c.id'}`,
+    cat ? [ipKey(req), cat] : [ipKey(req)]
   );
+  res.set('Cache-Control', 'no-store');
   res.json(rows.map((r) => pub(r, show)));
+}));
+
+// Fiche d'un seul candidat (utilisee par la page /candidat/[id] et pour le SEO / partage)
+app.get('/api/candidates/:id', h(async (req, res) => {
+  const s = await getSettings();
+  const { rows } = await pool.query(
+    `SELECT c.*, ${LIKES_SQL},
+            EXISTS(SELECT 1 FROM candidate_likes l WHERE l.candidate_id=c.id AND l.ip_hash=$2) AS liked
+     FROM candidates c WHERE c.id=$1 AND c.active`,
+    [Number(req.params.id) || 0, ipKey(req)]
+  );
+  if (!rows[0]) return res.status(404).json({ error: 'Candidat introuvable.' });
+  res.set('Cache-Control', 'no-store');
+  res.json(pub(rows[0], s.show_votes === 'true'));
+}));
+
+/* Likes : un seul par IP et par candidat. POST = liker, DELETE = retirer. Les deux sont idempotents :
+   repeter l'action ne change rien, donc liker / unliker en boucle ne cree jamais de like en plus. */
+const likeState = async (id, key) => (await pool.query(
+  `SELECT (SELECT COUNT(*)::int FROM candidate_likes WHERE candidate_id=$1) AS likes,
+          EXISTS(SELECT 1 FROM candidate_likes WHERE candidate_id=$1 AND ip_hash=$2) AS liked`, [id, key])).rows[0];
+
+app.post('/api/candidates/:id/like', limiter(60_000, 60), h(async (req, res) => {
+  const id = Number(req.params.id) || 0;
+  if (!(await pool.query('SELECT 1 FROM candidates WHERE id=$1 AND active', [id])).rows[0]) return res.status(404).json({ error: 'Candidat introuvable.' });
+  const key = ipKey(req);
+  await pool.query('INSERT INTO candidate_likes(candidate_id, ip_hash) VALUES($1,$2) ON CONFLICT DO NOTHING', [id, key]);
+  res.set('Cache-Control', 'no-store');
+  res.json(await likeState(id, key));
+}));
+
+app.delete('/api/candidates/:id/like', limiter(60_000, 60), h(async (req, res) => {
+  const id = Number(req.params.id) || 0;
+  const key = ipKey(req);
+  await pool.query('DELETE FROM candidate_likes WHERE candidate_id=$1 AND ip_hash=$2', [id, key]);
+  res.set('Cache-Control', 'no-store');
+  res.json(await likeState(id, key));
 }));
 
 app.get('/api/images/:id', h(async (req, res) => {
@@ -195,7 +250,7 @@ admin.get('/stats', h(async (_req, res) => {
 }));
 
 admin.get('/candidates', h(async (_req, res) => {
-  const { rows } = await pool.query('SELECT * FROM candidates ORDER BY category, votes DESC, id');
+  const { rows } = await pool.query(`SELECT c.*, ${LIKES_SQL} FROM candidates c ORDER BY c.category, c.votes DESC, c.id`);
   res.json(rows.map((r) => pub(r, true)).map((c, i) => ({ ...c, photo_id: rows[i].photo_id })));
 }));
 

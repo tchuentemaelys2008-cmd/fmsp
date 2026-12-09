@@ -1,6 +1,7 @@
 'use client';
 import { useCallback, useEffect, useState } from 'react';
 import { api, API, img, fcfa } from '@/lib/api';
+import CountdownBoxes from '@/components/CountdownBoxes';
 
 const KEY = 'fmsp_admin_token';
 const nf = (n) => new Intl.NumberFormat('fr-FR').format(Number(n) || 0).replace(/[\u202f\u00a0]/g, ' ');
@@ -52,39 +53,100 @@ function Login({ onLogin }) {
 }
 
 /* ----------------------------- Dashboard ---------------------------- */
-const TABS = [['stats', 'Aperçu'], ['cands', 'Candidats'], ['pays', 'Paiements'], ['set', 'Réglages']];
+const NAV = [
+  ['stats', 'Aperçu', 'M18 20V10M12 20V4M6 20v-6'],
+  ['cands', 'Candidats', 'M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM22 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75'],
+  ['pays', 'Paiements', 'M2 5h20v14H2zM2 10h20'],
+  ['set', 'Réglages', 'M4 21v-7M4 10V3M12 21v-9M12 8V3M20 21v-5M20 12V3M1 14h6M9 8h6M17 16h6'],
+];
+
+const Svg = ({ d, className = 'h-5 w-5' }) => (
+  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" className={className} aria-hidden="true"><path d={d} /></svg>
+);
+
+function SidebarContent({ tab, go, logout }) {
+  return (
+    <div className="flex h-full flex-col">
+      <div className="flex items-center gap-3 border-b border-ink/10 px-5 py-5">
+        <img src="/logo.jpg" alt="FMSP" className="logo-blend h-10 w-auto" />
+        <span className="text-xs uppercase tracking-[0.25em]">Admin</span>
+      </div>
+      <nav className="flex-1 space-y-1 p-3" aria-label="Pages de l'admin">
+        {NAV.map(([k, l, d]) => (
+          <button key={k} onClick={() => go(k)} aria-current={tab === k ? 'page' : undefined}
+            className={`flex w-full items-center gap-3 px-4 py-3.5 text-left text-sm uppercase tracking-[0.16em] transition-colors duration-200 ${tab === k ? 'bg-fmsp text-white' : 'text-ink/70 hover:bg-cream'}`}>
+            <Svg d={d} />{l}
+          </button>
+        ))}
+      </nav>
+      <div className="space-y-1 border-t border-ink/10 p-3 text-sm uppercase tracking-[0.16em]">
+        <a href="/" className="flex items-center gap-3 px-4 py-3 text-ink/70 hover:bg-cream"><Svg d="M7 17L17 7M8 7h9v9" />Voir le site</a>
+        <button onClick={logout} className="flex w-full items-center gap-3 px-4 py-3 text-left text-red-700 hover:bg-red-50"><Svg d="M9 21H5V3h4M16 17l5-5-5-5M21 12H9" />Déconnexion</button>
+      </div>
+    </div>
+  );
+}
 
 function Dashboard({ token, logout }) {
   const [tab, setTab] = useState('stats');
+  const [drawer, setDrawer] = useState(false);
+  const [closing, setClosing] = useState(false);
   const call = useCallback(
     (path, opts = {}) => api(path, { ...opts, token }).catch((e) => { if (e.status === 401) logout(); throw e; }),
     [token, logout]
   );
+  const title = (NAV.find((n) => n[0] === tab) || NAV[0])[1];
+
+  const closeDrawer = useCallback(() => {
+    setClosing(true);
+    setTimeout(() => { setDrawer(false); setClosing(false); }, 220);
+  }, []);
+  const go = (k) => { setTab(k); window.scrollTo({ top: 0 }); if (drawer) closeDrawer(); };
+
+  useEffect(() => {
+    if (!drawer) return undefined;
+    const onKey = (e) => { if (e.key === 'Escape') closeDrawer(); };
+    document.body.style.overflow = 'hidden';
+    window.addEventListener('keydown', onKey);
+    return () => { document.body.style.overflow = ''; window.removeEventListener('keydown', onKey); };
+  }, [drawer, closeDrawer]);
+
   return (
-    <div className="min-h-screen bg-cream/60">
-      <div className="border-b border-ink/10 bg-white">
-        <div className="mx-auto flex max-w-6xl items-center justify-between px-5 py-3">
-          <div className="flex items-center gap-4">
-            <img src="/logo.jpg" alt="FMSP" className="logo-blend h-10 w-auto" />
-            <span className="hidden text-xs uppercase tracking-[0.2em] sm:inline">Admin</span>
+    <div className="min-h-screen bg-cream/60 lg:grid lg:grid-cols-[260px_minmax(0,1fr)]">
+      {/* Barre latérale (ordinateur) */}
+      <aside className="hidden border-r border-ink/10 bg-white lg:sticky lg:top-0 lg:block lg:h-screen">
+        <SidebarContent tab={tab} go={go} logout={logout} />
+      </aside>
+
+      <div className="min-w-0">
+        {/* Barre du haut (mobile) */}
+        <header className="sticky top-0 z-30 flex items-center gap-3 border-b border-ink/10 bg-white/95 px-4 py-3 backdrop-blur lg:hidden">
+          <button onClick={() => setDrawer(true)} aria-label="Ouvrir le menu" className="grid h-11 w-11 place-items-center border border-ink/15 transition active:scale-95"><Svg d="M4 6h16M4 12h16M4 18h16" /></button>
+          <h1 className="flex-1 truncate font-serif text-2xl">{title}</h1>
+          <img src="/logo.jpg" alt="FMSP" className="logo-blend h-9 w-auto" />
+        </header>
+
+        <main className="mx-auto max-w-5xl px-4 py-6 pb-24 sm:px-6 lg:px-10 lg:py-10">
+          <h1 className="mb-8 hidden text-4xl lg:block">{title}</h1>
+          <div key={tab} className="anim-fade-up">
+            {tab === 'stats' && <Stats call={call} />}
+            {tab === 'cands' && <Candidates call={call} />}
+            {tab === 'pays' && <Payments call={call} />}
+            {tab === 'set' && <Settings call={call} />}
           </div>
-          <div className="flex items-center gap-5 text-xs uppercase tracking-[0.2em]">
-            <a href="/" className="hover:text-fmsp">Voir le site</a>
-            <button onClick={logout} className="border-b border-ink">Déconnexion</button>
-          </div>
-        </div>
-        <div className="mx-auto flex max-w-6xl gap-1 overflow-x-auto px-5">
-          {TABS.map(([k, l]) => (
-            <button key={k} onClick={() => setTab(k)} className={`whitespace-nowrap border-b-2 px-4 py-3 text-xs uppercase tracking-[0.2em] ${tab === k ? 'border-fmsp text-fmsp' : 'border-transparent text-ink/60'}`}>{l}</button>
-          ))}
-        </div>
+        </main>
       </div>
-      <div className="mx-auto max-w-6xl px-5 py-8">
-        {tab === 'stats' && <Stats call={call} />}
-        {tab === 'cands' && <Candidates call={call} />}
-        {tab === 'pays' && <Payments call={call} />}
-        {tab === 'set' && <Settings call={call} />}
-      </div>
+
+      {/* Tiroir (mobile) */}
+      {drawer && (
+        <div className="fixed inset-0 z-50 lg:hidden">
+          <div className={`backdrop-anim absolute inset-0 bg-black/55 ${closing ? 'is-closing' : ''}`} onClick={closeDrawer} />
+          <aside className={`drawer-panel absolute inset-y-0 left-0 w-[82%] max-w-[300px] bg-white shadow-2xl ${closing ? 'is-closing' : ''}`}>
+            <button onClick={closeDrawer} aria-label="Fermer le menu" className="absolute right-3 top-4 z-10 grid h-9 w-9 place-items-center text-ink/60"><Svg d="M6 6l12 12M18 6L6 18" /></button>
+            <SidebarContent tab={tab} go={go} logout={logout} />
+          </aside>
+        </div>
+      )}
     </div>
   );
 }
@@ -92,7 +154,11 @@ function Dashboard({ token, logout }) {
 /* ------------------------------- Aperçu ----------------------------- */
 function Stats({ call }) {
   const [s, setS] = useState(null);
-  useEffect(() => { call('/api/admin/stats').then(setS).catch(() => {}); }, [call]);
+  const [cfg, setCfg] = useState(null);
+  useEffect(() => {
+    call('/api/admin/stats').then(setS).catch(() => {});
+    call('/api/admin/settings').then(setCfg).catch(() => {});
+  }, [call]);
   if (!s) return <p>Chargement…</p>;
   const max = Math.max(1, ...s.daily.map((d) => d.amount));
   const cards = [
@@ -101,6 +167,7 @@ function Stats({ call }) {
   ];
   return (
     <div className="space-y-8">
+      {cfg && <VotingClock cfg={cfg} />}
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-5">
         {cards.map(([l, v]) => (
           <div key={l} className="bg-white p-5"><p className="text-xs uppercase tracking-[0.15em] text-ink/55">{l}</p><p className="mt-2 font-serif text-2xl">{v}</p></div>
@@ -127,6 +194,24 @@ function Stats({ call }) {
           </div>
         </div>
       </div>
+    </div>
+  );
+}
+
+function VotingClock({ cfg }) {
+  const ends = cfg.voting_deadline ? Date.parse(cfg.voting_deadline) : null;
+  const open = cfg.voting_open === 'true';
+  const over = ends != null && ends <= Date.now();
+  return (
+    <div className="flex flex-col gap-4 bg-white p-5 md:flex-row md:items-center md:justify-between">
+      <div>
+        <p className="text-xs uppercase tracking-[0.2em] text-ink/55">Fin des votes</p>
+        <p className="mt-1 font-serif text-2xl">
+          {!open ? 'Votes fermés manuellement' : over ? 'Votes terminés' : ends ? fmtDate(cfg.voting_deadline) : 'Aucune date de fin définie'}
+        </p>
+        {!ends && open && <p className="mt-1 text-xs text-ink/55">Définissez-la dans Réglages → « Fin des votes » pour afficher le compte à rebours au public.</p>}
+      </div>
+      {open && ends && !over && <CountdownBoxes to={cfg.voting_deadline} />}
     </div>
   );
 }
@@ -207,13 +292,13 @@ function Candidates({ call }) {
 
       <div className="space-y-2">
         {list.map((c) => (
-          <div key={c.id} className={`flex items-center gap-4 bg-white p-3 ${c.active ? '' : 'opacity-50'}`}>
+          <div key={c.id} className={`flex flex-wrap items-center gap-x-4 gap-y-3 bg-white p-3 ${c.active ? '' : 'opacity-50'}`}>
             <div className="h-16 w-12 shrink-0 overflow-hidden bg-cream">{c.photo && <img src={img(c.photo)} alt="" className="h-full w-full object-cover" />}</div>
             <div className="min-w-0 flex-1">
               <p className="truncate text-sm uppercase tracking-[0.14em]">{c.number != null ? `N°${c.number} · ` : ''}{c.name}</p>
-              <p className="text-xs text-ink/55">{c.category} · {c.filiere || '—'} · <strong>{nf(c.votes)} votes</strong></p>
+              <p className="text-xs text-ink/55">{c.category} · {c.filiere || '—'} · <strong>{nf(c.votes)} votes</strong> · ♥ {nf(c.likes)}</p>
             </div>
-            <div className="flex flex-wrap justify-end gap-3 text-xs uppercase tracking-[0.12em]">
+            <div className="flex w-full flex-wrap gap-x-5 gap-y-2 border-t border-ink/10 pt-3 text-xs uppercase tracking-[0.12em] sm:w-auto sm:justify-end sm:border-0 sm:pt-0">
               <button className="border-b border-ink" onClick={() => adjust(c)}>± votes</button>
               <button className="border-b border-ink" onClick={() => { setF({ ...c, number: c.number ?? '' }); window.scrollTo({ top: 0, behavior: 'smooth' }); }}>Modifier</button>
               <button className="border-b border-red-700 text-red-700" onClick={() => remove(c)}>Suppr.</button>
@@ -257,14 +342,41 @@ function Payments({ call }) {
   return (
     <div>
       <div className="mb-4 flex flex-wrap gap-3">
-        <select className="input !w-auto" value={status} onChange={(e) => setStatus(e.target.value)}>
+        <select className="input !w-full sm:!w-auto" value={status} onChange={(e) => setStatus(e.target.value)}>
           <option value="">Tous les statuts</option><option value="SUCCESS">Réussis</option><option value="PENDING">En attente</option><option value="FAILED">Échoués</option><option value="REVIEW">À vérifier</option>
         </select>
-        <input className="input !w-auto flex-1" placeholder="Rechercher (réf., nom, tél., candidat)" value={q} onChange={(e) => setQ(e.target.value)} />
+        <input className="input !w-full sm:!w-auto sm:flex-1" placeholder="Rechercher (réf., nom, tél., candidat)" value={q} onChange={(e) => setQ(e.target.value)} />
         <button className="btn btn-line !px-4 !py-3 !text-xs" onClick={load}>{loading ? '…' : 'Actualiser'}</button>
         <button className="btn btn-line !px-4 !py-3 !text-xs" onClick={exportCsv}>Export CSV</button>
       </div>
-      <div className="overflow-x-auto bg-white">
+      <div className="space-y-3 md:hidden">
+        {rows.map((p) => (
+          <div key={p.id} className="bg-white p-4 text-sm">
+            <div className="flex items-start justify-between gap-3">
+              <div className="min-w-0">
+                <p className="truncate font-medium">{p.candidate || '—'}</p>
+                <p className="font-mono text-[11px] text-ink/55">{p.reference}</p>
+              </div>
+              <span className={`shrink-0 px-2 py-1 text-xs ${TONE[p.status] || ''}`}>{p.status}</span>
+            </div>
+            <div className="mt-3 grid grid-cols-3 gap-2 text-xs">
+              <div><p className="text-ink/50">Votes</p><p className="mt-0.5 text-sm">{p.votes}</p></div>
+              <div><p className="text-ink/50">Montant</p><p className="mt-0.5 text-sm">{fcfa(p.amount)}</p></div>
+              <div><p className="text-ink/50">Opérateur</p><p className="mt-0.5 text-sm uppercase">{p.provider}</p></div>
+            </div>
+            <p className="mt-3 text-xs text-ink/55">{fmtDate(p.created_at)}{p.voter_name || p.voter_phone ? ` · ${p.voter_name} ${p.voter_phone}` : ''}</p>
+            {p.note && <p className="mt-1 text-xs text-ink/55">{p.note}</p>}
+            {p.status !== 'SUCCESS' && p.provider !== 'MANUAL' && (
+              <div className="mt-3 flex gap-5 border-t border-ink/10 pt-3 text-xs uppercase tracking-[0.1em]">
+                <button className="border-b border-ink" onClick={() => act(p, 'recheck')}>Revérifier</button>
+                <button className="border-b border-ink" onClick={() => act(p, 'force')}>Valider</button>
+              </div>
+            )}
+          </div>
+        ))}
+        {rows.length === 0 && <p className="bg-white p-10 text-center text-sm text-ink/55">Aucun paiement.</p>}
+      </div>
+      <div className="hidden overflow-x-auto bg-white md:block">
         <table className="w-full min-w-[820px] text-left text-sm">
           <thead className="border-b border-ink/10 text-xs uppercase tracking-[0.12em] text-ink/55">
             <tr>{['Date', 'Référence', 'Candidat', 'Votes', 'Montant', 'Opérateur', 'Statut', ''].map((h) => <th key={h} className="p-3 font-medium">{h}</th>)}</tr>

@@ -20,7 +20,7 @@ export default function Header() {
         <Link href="/" aria-label="Accueil">
           <img src="/logo.jpg" alt="FMSP — Faculté de Médecine et des Sciences Pharmaceutiques" className={`w-auto transition-all duration-300 hover:scale-105 ${scrolled ? 'h-9' : 'h-11'}`} />
         </Link>
-        <nav className="flex items-center gap-6 text-xs font-medium uppercase tracking-[0.2em]">
+        <nav className="hidden items-center gap-6 md:flex text-xs font-medium uppercase tracking-[0.2em]">
           <Link href="/#candidats" data-active={path === '/'} className="nav-link hover:text-fmsp">Candidats</Link>
           <Link href="/classement" data-active={path === '/classement'} className="nav-link hover:text-fmsp">Classement</Link>
         </nav>

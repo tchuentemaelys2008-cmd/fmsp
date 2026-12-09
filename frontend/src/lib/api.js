@@ -22,3 +22,14 @@ export async function api(path, { method = 'GET', body, token } = {}) {
   }
   return data;
 }
+
+// Likes (1 par IP et par candidat, gérés côté serveur). Les deux appels sont idempotents.
+export const setLike = (id, on) => api(`/api/candidates/${id}/like`, { method: on ? 'POST' : 'DELETE' });
+
+// Récupération côté serveur (SEO / métadonnées de partage)
+export async function fetchCandidate(id) {
+  try {
+    const r = await fetch(`${API}/api/candidates/${encodeURIComponent(id)}`, { next: { revalidate: 60 } });
+    return r.ok ? await r.json() : null;
+  } catch { return null; }
+}

@@ -54,7 +54,7 @@ export default function VoteSheet({ c, cfg, onClose }) {
   }
 
   async function share() {
-    const url = `${location.origin}/?c=${c.id}`;
+    const url = `${location.origin}/candidat/${c.id}`;
     const data = { title: `Vote pour ${c.name}`, text: `Soutiens ${c.name} au Parrainage Miss/Master FMSP 2026-2027`, url };
     try {
       if (navigator.share) await navigator.share(data);

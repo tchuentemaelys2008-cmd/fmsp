@@ -10,6 +10,14 @@ export default function Footer() {
           Faculté de Médecine et des Sciences Pharmaceutiques · Université de Douala
         </p>
       </Reveal>
+      <div className="border-t border-ink/10">
+        <p className="mx-auto max-w-6xl px-5 py-5 text-center text-xs tracking-[0.12em] text-ink/60 md:text-left">
+          Développé par{' '}
+          <a href="https://xhrisfolio.vercel.app" target="_blank" rel="noopener noreferrer" className="font-medium text-ink underline decoration-gold decoration-2 underline-offset-4 transition-colors hover:text-fmsp">
+            Chris Xhris Dior
+          </a>
+        </p>
+      </div>
     </footer>
   );
 }

@@ -56,6 +56,14 @@ CREATE TABLE IF NOT EXISTS payments (
   paid_at TIMESTAMPTZ
 );
 
+-- Likes : 1 ligne max par (candidat, IP). La cle primaire garantit qu'on ne peut jamais cumuler plusieurs likes.
+CREATE TABLE IF NOT EXISTS candidate_likes (
+  candidate_id INT NOT NULL REFERENCES candidates(id) ON DELETE CASCADE,
+  ip_hash TEXT NOT NULL,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  PRIMARY KEY (candidate_id, ip_hash)
+);
+
 CREATE INDEX IF NOT EXISTS idx_payments_status ON payments(status);
 CREATE INDEX IF NOT EXISTS idx_payments_provider_ref ON payments(provider_ref);
 CREATE INDEX IF NOT EXISTS idx_candidates_cat ON candidates(category, votes DESC);

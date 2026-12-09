@@ -1,7 +1,10 @@
 'use client';
 import { useRef } from 'react';
+import Link from 'next/link';
+import { useRouter } from 'next/navigation';
 import { img } from '@/lib/api';
 import CountUp from '@/components/CountUp';
+import LikeButton from '@/components/LikeButton';
 
 export const Heart = ({ className = 'h-6 w-6' }) => (
   <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" className={className} aria-hidden="true">
@@ -9,8 +12,10 @@ export const Heart = ({ className = 'h-6 w-6' }) => (
   </svg>
 );
 
-export default function CandidateCard({ c, onOpen, showVotes }) {
+export default function CandidateCard({ c, showVotes }) {
   const media = useRef(null);
+  const router = useRouter();
+  const href = `/candidat/${c.id}`;
 
   // Léger effet 3D qui suit la souris (ignoré au tactile)
   const move = (e) => {
@@ -23,7 +28,7 @@ export default function CandidateCard({ c, onOpen, showVotes }) {
   const leave = () => { if (media.current) media.current.style.transform = ''; };
 
   return (
-    <article className="group cursor-pointer" onClick={() => onOpen(c)}>
+    <article className="group cursor-pointer" onClick={() => router.push(href)}>
       <div ref={media} onPointerMove={move} onPointerLeave={leave} className="cand-media relative aspect-[3/4] overflow-hidden bg-cream">
         {c.photo ? (
           <img src={img(c.photo)} alt={c.name} loading="lazy" className="h-full w-full object-cover transition duration-700 ease-out group-hover:scale-110" />
@@ -33,18 +38,14 @@ export default function CandidateCard({ c, onOpen, showVotes }) {
         {c.number != null && (
           <span className="absolute left-3 top-3 bg-white px-2.5 py-1 text-xs tracking-[0.2em] transition duration-300 group-hover:bg-gold">N°{c.number}</span>
         )}
-        <button
-          aria-label={`Voter pour ${c.name}`}
-          onClick={(e) => { e.stopPropagation(); onOpen(c); }}
-          className="heart-btn absolute right-3 top-3 grid h-12 w-12 place-items-center rounded-full bg-white shadow-sm transition hover:bg-fmsp hover:text-white"
-        >
-          <Heart />
-        </button>
+        <LikeButton id={c.id} likes={c.likes} liked={c.liked} className="absolute right-3 top-3" />
         <div aria-hidden="true" className="pointer-events-none absolute inset-x-0 bottom-0 translate-y-full bg-gradient-to-t from-black/75 to-transparent px-4 pb-4 pt-12 text-center text-xs uppercase tracking-[0.3em] text-white transition duration-500 ease-out group-hover:translate-y-0">
-          Voter
+          Voir le profil
         </div>
       </div>
-      <h3 className="mt-4 font-sans text-sm uppercase tracking-[0.18em] transition-colors duration-300 group-hover:text-fmsp">{c.name}</h3>
+      <h3 className="mt-4 font-sans text-sm uppercase tracking-[0.18em] transition-colors duration-300 group-hover:text-fmsp">
+        <Link href={href} onClick={(e) => e.stopPropagation()}>{c.name}</Link>
+      </h3>
       {c.filiere && <p className="mt-1 text-xs uppercase tracking-[0.15em] text-ink/55">{c.filiere}</p>}
       {showVotes && c.votes != null && (
         <p className="mt-2 text-lg tracking-wider"><CountUp value={c.votes} /> votes</p>

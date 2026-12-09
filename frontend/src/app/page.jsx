@@ -1,17 +1,17 @@
 'use client';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
+import { useRouter } from 'next/navigation';
 import { api, fcfa } from '@/lib/api';
 import CandidateCard from '@/components/CandidateCard';
-import VoteSheet from '@/components/VoteSheet';
-import Countdown from '@/components/Countdown';
+import CountdownBoxes from '@/components/CountdownBoxes';
 import Reveal from '@/components/Reveal';
 
 export default function Home() {
   const [cfg, setCfg] = useState(null);
   const [cands, setCands] = useState(null);
   const [tab, setTab] = useState('MISS');
-  const [sel, setSel] = useState(null);
+  const router = useRouter();
   const [err, setErr] = useState('');
   const heroRef = useRef(null);
 
@@ -29,10 +29,10 @@ export default function Home() {
       .then(([c, l]) => {
         setCfg(c);
         setCands(l);
+        // Anciens liens de partage (?c=12) -> nouvelle page dediee du candidat
         const id = Number(new URLSearchParams(window.location.search).get('c'));
-        const found = l.find((x) => x.id === id);
-        if (found) { setTab(found.category); setSel(found); }
-        else if (!l.some((x) => x.category === 'MISS') && l.some((x) => x.category === 'MASTER')) setTab('MASTER');
+        if (id && l.some((x) => x.id === id)) { router.replace(`/candidat/${id}`); return; }
+        if (!l.some((x) => x.category === 'MISS') && l.some((x) => x.category === 'MASTER')) setTab('MASTER');
       })
       .catch(() => setErr('Impossible de charger les candidats. Vérifiez votre connexion et réessayez.'));
   }, []);
@@ -76,11 +76,14 @@ export default function Home() {
 
       {cfg && (
         <div className="anim-fade-up relative z-20 mx-auto -mt-7 max-w-6xl px-5" style={{ animationDelay: '.2s' }}>
-          <div className="rounded-3xl bg-cream px-6 py-5 text-sm leading-relaxed shadow-sm">
+          <div className="flex flex-col gap-4 rounded-3xl bg-cream px-6 py-5 text-sm leading-relaxed shadow-sm md:flex-row md:items-center md:justify-between">
             {cfg.votingOpen ? (
               <>
-                <span className="live-dot" aria-hidden="true" /><strong className="font-medium">Votes ouverts</strong> · 1 vote = {fcfa(cfg.votePrice)}
-                {cfg.deadline && <> · Fin dans <strong className="font-medium"><Countdown to={cfg.deadline} /></strong></>}
+                <p>
+                  <span className="live-dot" aria-hidden="true" /><strong className="font-medium">Votes ouverts</strong> · 1 vote = {fcfa(cfg.votePrice)}
+                  {cfg.deadline && <span className="mt-1 block text-xs uppercase tracking-[0.18em] text-ink/55">Fin des votes dans</span>}
+                </p>
+                {cfg.deadline && <CountdownBoxes to={cfg.deadline} onEnd={() => setCfg((o) => ({ ...o, votingOpen: false }))} />}
               </>
             ) : (
               <strong className="font-medium">Les votes sont fermés pour le moment.</strong>
@@ -89,7 +92,7 @@ export default function Home() {
         </div>
       )}
 
-      <section id="candidats" className="mx-auto max-w-6xl scroll-mt-20 px-5 pt-16">
+      <section id="candidats" className="mx-auto max-w-6xl scroll-mt-24 px-5 pt-16">
         <Reveal className="mb-8 flex gap-3">
           {['MISS', 'MASTER'].map((k) => (
             <button key={k} onClick={() => setTab(k)} className={`btn flex-1 md:flex-none md:px-10 ${tab === k ? 'btn-solid' : 'btn-line'}`}>
@@ -124,14 +127,13 @@ export default function Home() {
         <div className="grid grid-cols-2 gap-x-5 gap-y-12 md:grid-cols-3 lg:grid-cols-4">
           {list.map((c, i) => (
             <Reveal key={c.id} delay={(i % 4) * 90}>
-              <CandidateCard c={c} showVotes={cfg && cfg.showVotes} onOpen={setSel} />
+              <CandidateCard c={c} showVotes={cfg && cfg.showVotes} />
             </Reveal>
           ))}
         </div>
         {cfg && cfg.rules && <Reveal as="p" className="mx-auto mt-20 max-w-2xl text-center text-xs leading-relaxed text-ink/55">{cfg.rules}</Reveal>}
       </section>
 
-      {sel && cfg && <VoteSheet c={sel} cfg={cfg} onClose={() => setSel(null)} />}
     </>
   );
 }

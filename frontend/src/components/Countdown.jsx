@@ -15,7 +15,7 @@ export default function Countdown({ to }) {
   const m = Math.floor(s / 60); s -= m * 60;
   return (
     <span className="tabular-nums">
-      {d}j {String(h).padStart(2, '0')}h {String(m).padStart(2, '0')}m {String(s).padStart(2, '0')}s
+      {d}j {String(h).padStart(2, '0')}h {String(m).padStart(2, '0')}m <span key={s} className="tick">{String(s).padStart(2, '0')}</span>s
     </span>
   );
 }

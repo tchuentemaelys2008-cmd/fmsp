@@ -3,6 +3,7 @@ import '@fontsource-variable/playfair-display';
 import '@fontsource-variable/jost';
 import Header from '@/components/Header';
 import Footer from '@/components/Footer';
+import ScrollProgress from '@/components/ScrollProgress';
 
 export const metadata = {
   title: 'Parrainage Miss/Master FMSP 2026-2027',
@@ -16,6 +17,7 @@ export default function RootLayout({ children }) {
   return (
     <html lang="fr">
       <body>
+        <ScrollProgress />
         <Header />
         <main className="min-h-[70vh]">{children}</main>
         <Footer />

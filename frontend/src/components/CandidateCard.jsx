@@ -1,4 +1,7 @@
+'use client';
+import { useRef } from 'react';
 import { img } from '@/lib/api';
+import CountUp from '@/components/CountUp';
 
 export const Heart = ({ className = 'h-6 w-6' }) => (
   <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" className={className} aria-hidden="true">
@@ -7,29 +10,44 @@ export const Heart = ({ className = 'h-6 w-6' }) => (
 );
 
 export default function CandidateCard({ c, onOpen, showVotes }) {
+  const media = useRef(null);
+
+  // Léger effet 3D qui suit la souris (ignoré au tactile)
+  const move = (e) => {
+    if (e.pointerType === 'touch' || !media.current) return;
+    const r = media.current.getBoundingClientRect();
+    const x = (e.clientX - r.left) / r.width - 0.5;
+    const y = (e.clientY - r.top) / r.height - 0.5;
+    media.current.style.transform = `perspective(900px) rotateY(${x * 7}deg) rotateX(${-y * 7}deg) translateY(-4px)`;
+  };
+  const leave = () => { if (media.current) media.current.style.transform = ''; };
+
   return (
     <article className="group cursor-pointer" onClick={() => onOpen(c)}>
-      <div className="relative aspect-[3/4] overflow-hidden bg-cream">
+      <div ref={media} onPointerMove={move} onPointerLeave={leave} className="cand-media relative aspect-[3/4] overflow-hidden bg-cream">
         {c.photo ? (
-          <img src={img(c.photo)} alt={c.name} loading="lazy" className="h-full w-full object-cover transition duration-500 group-hover:scale-105" />
+          <img src={img(c.photo)} alt={c.name} loading="lazy" className="h-full w-full object-cover transition duration-700 ease-out group-hover:scale-110" />
         ) : (
-          <div className="grid h-full place-items-center font-serif text-7xl text-fmsp/25">{c.name.charAt(0)}</div>
+          <div className="grid h-full place-items-center font-serif text-7xl text-fmsp/25 transition duration-500 group-hover:scale-125 group-hover:text-fmsp/40">{c.name.charAt(0)}</div>
         )}
         {c.number != null && (
-          <span className="absolute left-3 top-3 bg-white px-2.5 py-1 text-xs tracking-[0.2em]">N°{c.number}</span>
+          <span className="absolute left-3 top-3 bg-white px-2.5 py-1 text-xs tracking-[0.2em] transition duration-300 group-hover:bg-gold">N°{c.number}</span>
         )}
         <button
           aria-label={`Voter pour ${c.name}`}
           onClick={(e) => { e.stopPropagation(); onOpen(c); }}
-          className="absolute right-3 top-3 grid h-12 w-12 place-items-center rounded-full bg-white shadow-sm transition hover:bg-fmsp hover:text-white"
+          className="heart-btn absolute right-3 top-3 grid h-12 w-12 place-items-center rounded-full bg-white shadow-sm transition hover:bg-fmsp hover:text-white"
         >
           <Heart />
         </button>
+        <div aria-hidden="true" className="pointer-events-none absolute inset-x-0 bottom-0 translate-y-full bg-gradient-to-t from-black/75 to-transparent px-4 pb-4 pt-12 text-center text-xs uppercase tracking-[0.3em] text-white transition duration-500 ease-out group-hover:translate-y-0">
+          Voter
+        </div>
       </div>
-      <h3 className="mt-4 font-sans text-sm uppercase tracking-[0.18em]">{c.name}</h3>
+      <h3 className="mt-4 font-sans text-sm uppercase tracking-[0.18em] transition-colors duration-300 group-hover:text-fmsp">{c.name}</h3>
       {c.filiere && <p className="mt-1 text-xs uppercase tracking-[0.15em] text-ink/55">{c.filiere}</p>}
       {showVotes && c.votes != null && (
-        <p className="mt-2 text-lg tracking-wider">{new Intl.NumberFormat('fr-FR').format(c.votes).replace(/[\u202f\u00a0]/g, ' ')} votes</p>
+        <p className="mt-2 text-lg tracking-wider"><CountUp value={c.votes} /> votes</p>
       )}
     </article>
   );

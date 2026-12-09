@@ -3,6 +3,7 @@ import { Suspense, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
 import { api, fcfa } from '@/lib/api';
+import Confetti from '@/components/Confetti';
 
 function Retour() {
   const ref = useSearchParams().get('ref');
@@ -43,10 +44,17 @@ function Retour() {
   const pending = ref && ['PENDING'].includes(s.status) && !gaveUp;
   return (
     <div className="mx-auto max-w-xl px-5 py-24 text-center">
+      {s.status === 'SUCCESS' && <Confetti />}
+      {s.status === 'SUCCESS' && (
+        <svg viewBox="0 0 56 56" className="mx-auto mb-8 h-20 w-20 text-fmsp" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+          <circle className="check-circle" cx="28" cy="28" r="26.5" />
+          <path className="check-mark" d="M16 29.5l8 8 16-17" />
+        </svg>
+      )}
       {pending && <div className="mx-auto mb-8 h-10 w-10 animate-spin rounded-full border-2 border-ink/15 border-t-fmsp" />}
-      <h1 className={`text-5xl ${tone}`}>{title}</h1>
-      <p className="mt-6 text-base leading-relaxed text-ink/75">{body}</p>
-      <div className="mt-10 flex flex-col justify-center gap-3 sm:flex-row">
+      <h1 key={title} className={`anim-fade-up text-5xl ${tone} ${s.status === 'FAILED' ? 'anim-shake' : ''}`}>{title}</h1>
+      <p key={body} className="anim-fade-up mt-6 text-base leading-relaxed text-ink/75" style={{ animationDelay: '.15s' }}>{body}</p>
+      <div className="anim-fade-up mt-10 flex flex-col justify-center gap-3 sm:flex-row">
         <Link href="/#candidats" className="btn btn-solid">{s.status === 'SUCCESS' ? 'Voter encore' : 'Retour aux candidats'}</Link>
         <Link href="/classement" className="btn btn-line">Classement</Link>
       </div>
